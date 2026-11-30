@@ -4,6 +4,7 @@ import Document, { Head, Html, Main, NextScript } from "next/document";
 import createEmotionServer from "@emotion/server/create-instance";
 import createEmotionCache from "../src/utils/create-emotion-cache";
 import { LRUCache } from "lru-cache";
+import { appendServerTiming } from "../src/utils/serverTiming.cjs";
 
 class CustomDocument extends Document {
   render() {
@@ -238,7 +239,16 @@ CustomDocument.getInitialProps = async (ctx) => {
       enhanceApp: (App) => (props) => <App emotionCache={cache} {...props} />,
     });
 
+  // Analytics configuration is independent of the page render. Start it now
+  // so a cold config request can run while Next.js renders the document.
+  const analyticsStarted = Date.now();
+  const analyticsConfigPromise = fetchAnalyticsConfig().then((config) => ({
+    config,
+    duration: Date.now() - analyticsStarted,
+  }));
+  const renderStarted = Date.now();
   const initialProps = await Document.getInitialProps(ctx);
+  const renderDuration = Date.now() - renderStarted;
   const emotionStyles = extractCriticalToChunks(initialProps.html);
   const emotionStyleTags = emotionStyles.styles.map((style) => (
     <style
@@ -248,12 +258,15 @@ CustomDocument.getInitialProps = async (ctx) => {
     />
   ));
 
-  // 🛠 Fetch analytics config server-side (cached across requests)
-  const analyticsConfig = await fetchAnalyticsConfig();
+  const analytics = await analyticsConfigPromise;
+  appendServerTiming(ctx.res, {
+    document_render: renderDuration,
+    analytics_config: analytics.duration,
+  });
 
   return {
     ...initialProps,
-    analyticsConfig,
+    analyticsConfig: analytics.config,
     styles: [...Children.toArray(initialProps.styles), ...emotionStyleTags],
   };
 };

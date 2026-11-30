@@ -10,12 +10,13 @@ import {
 } from "@mui/material";
 import { useRouter } from "next/router";
 import { useSelector } from "react-redux";
-import { t } from "i18next";
+import { useTranslation } from "react-i18next";
 import { getCurrentModuleType } from "helper-functions/getCurrentModuleType";
 import { toast } from "react-hot-toast";
 import { getToken } from "helper-functions/getToken";
 import NextImage from "components/NextImage";
 import DeferredPanel from "components/common/DeferredPanel";
+import { getOffersTarget } from "./offersNavigation.mjs";
 
 import AuthModal from "components/auth/DeferredAuthModal";
 const ProfileDrawer = dynamic(() => import("./ProfileDrawer"));
@@ -23,33 +24,34 @@ const ProfileDrawer = dynamic(() => import("./ProfileDrawer"));
 const NAV_ITEMS = [
   {
     key: "offers",
-    label: t("Offers"),
+    label: "Offers",
     icon: "fi fi-rr-badge-percent",
     path: "/home/offers",
   },
   {
     key: "orders",
-    label: t("Orders"),
+    label: "Orders",
     icon: "fi fi-rr-receipt",
     path: "/profile?page=my-orders",
     requireAuth: true,
   },
   {
     key: "favourite",
-    label: t("Favourite"),
+    label: "Favourite",
     icon: "fi fi-rr-heart",
     openWishlist: true,
     requireAuth: true,
   },
   {
     key: "profile",
-    label: t("Profile"),
+    label: "Profile",
     icon: "fi fi-rr-user",
     openProfile: true,
   },
 ];
 
 const BottomNav = () => {
+  const { t } = useTranslation();
   const router = useRouter();
   const theme = useTheme();
   const { profileInfo } = useSelector((state) => state.profileInfo);
@@ -73,6 +75,13 @@ const BottomNav = () => {
 
   const getTarget = (item) => {
     if (item.openProfile) return "/profile";
+    if (item.key === "offers") {
+      return getOffersTarget(
+        router.query.module,
+        selectedModule,
+        currentModuleType
+      );
+    }
     if (item.openWishlist) {
       const module = router.query.module;
       return (
@@ -99,6 +108,12 @@ const BottomNav = () => {
   };
 
   const isActive = (item) => {
+    if (item.key === "offers") {
+      return (
+        router.asPath.split("?")[0].split("#")[0] ===
+        getTarget(item).split("?")[0]
+      );
+    }
     if (item.openWishlist) {
       return router.pathname === "/home/wishlist";
     }
@@ -154,7 +169,9 @@ const BottomNav = () => {
           left: 0,
           right: 0,
           width: "100%",
-          height: "65px",
+          height: "calc(65px + env(safe-area-inset-bottom, 0px))",
+          paddingBottom: "env(safe-area-inset-bottom, 0px)",
+          boxSizing: "border-box",
           backgroundColor: theme.palette.background.paper,
           boxShadow:
             "0px -1px 2px rgba(0,0,0,0.10), 0px -1px 2px rgba(0,0,0,0.05)",
@@ -249,7 +266,7 @@ const BottomNav = () => {
                   >
                     <NextImage
                       src={profileInfo.image_full_url}
-                      alt={profileInfo.image_full_url}
+                      alt=""
                       width={20}
                       height={20}
                       objectFit="cover"

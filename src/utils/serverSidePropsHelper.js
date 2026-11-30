@@ -1,6 +1,7 @@
 import { getApiContent } from "api-manage/getApiContent";
 import { fetchPageMetadata } from "utils/fetchPageMetaData";
 import { getPublicPageData } from "utils/publicPageCache";
+import { setPrivateSsrCache } from "utils/ssrCache";
 
 // Maintenance mode is only enforced when the admin has explicitly opted
 // the react website into the maintenance window. The legacy check
@@ -44,6 +45,7 @@ export const getCommonServerSideProps = async (
   pageId = null
 ) => {
   const { req, res } = context;
+  setPrivateSsrCache(res);
   const language = req.cookies.languageSetting || "en";
 
   // Config and page metadata are independent documents — start both
@@ -65,12 +67,6 @@ export const getCommonServerSideProps = async (
       },
     };
   }
-
-  // Set cache control headers for 1 hour (3600 seconds)
-  res.setHeader(
-    "Cache-Control",
-    "public, s-maxage=3600, stale-while-revalidate"
-  );
 
   return {
     props: {

@@ -261,7 +261,7 @@ const MainLayout = ({ children, configData, onHappyHourActiveChange }) => {
           sx={{
             display: happyHourActive ? { xs: "block", md: "none" } : "none",
             position: "fixed",
-            bottom: `${HAPPY_HOUR_BANNER_BOTTOM}px`,
+            bottom: `calc(${HAPPY_HOUR_BANNER_BOTTOM}px + env(safe-area-inset-bottom, 0px))`,
             left: 0,
             right: 0,
             width: "100%",

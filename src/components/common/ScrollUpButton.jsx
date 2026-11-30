@@ -22,11 +22,11 @@ const ScrollUpButton = () => {
       onClick={handleClick}
       sx={{
         position: "fixed",
-        bottom: "80px",
+        bottom: "calc(80px + env(safe-area-inset-bottom, 0px))",
         left: "50%",
         transform: visible
           ? "translateX(-50%) translateY(0)"
-          : "translateX(-50%) translateY(120px)",
+          : "translateX(-50%) translateY(calc(120px + env(safe-area-inset-bottom, 0px)))",
         zIndex: 800,
         display: { xs: "flex", md: "none" },
         alignItems: "center",

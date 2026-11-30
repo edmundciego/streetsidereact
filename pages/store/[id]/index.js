@@ -1,3 +1,4 @@
+import { setPrivateSsrCache } from "utils/ssrCache";
 import React, { useEffect } from "react";
 import CssBaseline from "@mui/material/CssBaseline";
 import MainLayout from "../../../src/components/layout/MainLayout";
@@ -75,6 +76,7 @@ const StorePage = ({ configData, storeDetails, distance }) => {
 export default StorePage;
 
 export const getServerSideProps = async (context) => {
+  setPrivateSsrCache(context.res);
   const {
     id: storeId,
     module,
@@ -83,7 +85,7 @@ export const getServerSideProps = async (context) => {
     lng,
     distance,
   } = context.query;
-  const { req, res } = context;
+  const { req } = context;
   const language = req.cookies.languageSetting || "en";
 
   const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || "").replace(/\/+$/, "");
@@ -162,10 +164,6 @@ export const getServerSideProps = async (context) => {
     };
   }
 
-  res.setHeader(
-    "Cache-Control",
-    "public, s-maxage=60, stale-while-revalidate=300"
-  );
 
   return {
     props: {

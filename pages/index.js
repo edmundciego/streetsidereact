@@ -11,6 +11,8 @@ import useGetLandingPage from "../src/api-manage/hooks/react-query/useGetLanding
 import { useGetConfigData } from "../src/api-manage/hooks/useGetConfigData";
 import { RTL } from "components/rtl";
 import { checkMaintenanceMode } from "../src/utils/serverSidePropsHelper";
+import { setPrivateSsrCache } from "utils/ssrCache";
+import { appendServerTiming } from "../src/utils/serverTiming.cjs";
 
 const Root = (props) => {
   const { configData, landingPageData } = props;
@@ -56,6 +58,7 @@ const Root = (props) => {
 export default Root;
 export const getServerSideProps = async (context) => {
   const { req, res } = context;
+  setPrivateSsrCache(res);
   const language = req.cookies.languageSetting;
 
   const configHeaders = {
@@ -71,49 +74,50 @@ export const getServerSideProps = async (context) => {
     origin: process.env.NEXT_CLIENT_HOST_URL,
   };
 
-  // Config and the landing-page CMS document are independent — start both
-  // requests in parallel instead of paying two sequential round-trips.
-  // (In the rare maintenance-mode case the landing request is wasted, but
-  // the redirect is still served immediately once config resolves.)
-  const [configSettled, landingSettled] = await Promise.allSettled([
-    fetch(`${(process.env.NEXT_PUBLIC_BASE_URL || "").replace(/\/+$/, "")}/api/v1/config`, {
-      method: "GET",
-      headers: configHeaders,
-    }),
-    fetch(`${(process.env.NEXT_PUBLIC_BASE_URL || "").replace(/\/+$/, "")}/api/v1/react-landing-page`, {
-      method: "GET",
-      headers: landingHeaders,
-    }),
-  ]);
-
-  if (configSettled.status === "rejected") {
-    throw configSettled.reason;
-  }
-  const config = getApiContent(await configSettled.value.json());
-
-  if (checkMaintenanceMode(config)) {
-    return {
-      redirect: {
-        destination: "/maintainance",
-        permanent: false,
-      },
-    };
-  }
-
-  if (landingSettled.status === "rejected") {
-    throw landingSettled.reason;
-  }
-  const landingPageData = getApiContent(await landingSettled.value.json()) ?? null;
-  // Set cache control headers for 1 hour (3600 seconds)
-  res.setHeader(
-    "Cache-Control",
-    "public, s-maxage=3600, stale-while-revalidate",
-  );
-
-  return {
-    props: {
-      configData: config,
-      landingPageData: landingPageData,
-    },
+  const metrics = {};
+  const start = Date.now();
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || "").replace(/\/+$/, "");
+  const landingAbort = new AbortController();
+  const fetchContent = async (path, headers, metric, signal) => {
+    const started = Date.now();
+    try {
+      const response = await fetch(`${baseUrl}${path}`, { method: "GET", headers, signal });
+      const responseReceived = Date.now();
+      metrics[`${metric}_fetch`] = responseReceived - started;
+      try {
+        return getApiContent(await response.json());
+      } finally {
+        metrics[`${metric}_body`] = Date.now() - responseReceived;
+      }
+    } finally {
+      if (metrics[`${metric}_fetch`] === undefined) {
+        metrics[`${metric}_fetch`] = Date.now() - started;
+      }
+    }
   };
+
+  // Begin both requests and parse their bodies concurrently. Wrap the landing
+  // promise immediately so an early rejection is handled even during a redirect.
+  const configPromise = fetchContent("/api/v1/config", configHeaders, "config");
+  const landingPromise = fetchContent(
+    "/api/v1/react-landing-page", landingHeaders, "landing", landingAbort.signal,
+  ).then((value) => ({ value }), (error) => ({ error }));
+
+  try {
+    const config = await configPromise;
+    if (checkMaintenanceMode(config)) {
+      landingAbort.abort();
+      return { redirect: { destination: "/maintainance", permanent: false } };
+    }
+
+    const landing = await landingPromise;
+    if ("error" in landing) throw landing.error;
+    return { props: { configData: config, landingPageData: landing.value ?? null } };
+  } catch (error) {
+    landingAbort.abort();
+    throw error;
+  } finally {
+    metrics.landing_ssr = Date.now() - start;
+    appendServerTiming(res, metrics);
+  }
 };

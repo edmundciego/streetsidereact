@@ -25,6 +25,7 @@ import ModuleChecker from "../src/components/module-select/ModuleChecker";
 import ProSubscriptionExpiredModal from "../src/components/pro-plan/ProSubscriptionExpiredModal";
 import PwaServiceWorker from "../src/components/PwaServiceWorker";
 import App from "next/app";
+import { setPrivateSsrCache } from "utils/ssrCache";
 
 export const currentVersion = process.env.NEXT_PUBLIC_SITE_VERSION;
 const clientSideEmotionCache = createEmotionCache();
@@ -139,6 +140,8 @@ const getThemeFromCookieHeader = (cookieHeader = "") => {
 };
 
 MyApp.getInitialProps = async (appContext) => {
+  // The document incorporates cookie-selected settings on every page.
+  setPrivateSsrCache(appContext?.ctx?.res);
   const appProps = await App.getInitialProps(appContext);
   const cookieSource =
     appContext?.ctx?.req?.headers?.cookie ||

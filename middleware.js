@@ -1,4 +1,11 @@
 import { NextResponse } from "next/server";
+import { PRIVATE_CACHE_CONTROL } from "./src/utils/ssrCache";
+
+const privateRedirect = (url) => {
+  const response = NextResponse.redirect(url);
+  response.headers.set("Cache-Control", PRIVATE_CACHE_CONTROL);
+  return response;
+};
 
 // Define the protected routes
 const protectedRoutes = ["/rental/cart"];
@@ -42,15 +49,13 @@ export function middleware(request) {
   // If no module param in URL but we have one saved, and route is not excluded, add it
   if (!hasModuleParam && moduleFromCookie && !shouldSkipModule) {
     searchParams.set("module", moduleFromCookie);
-    const response = NextResponse.redirect(request.nextUrl);
-    return response;
+    return privateRedirect(request.nextUrl);
   }
 
   // Remove legacy module_id if module exists (keep only module)
   if (searchParams.has("module") && searchParams.has("module_id")) {
     searchParams.delete("module_id");
-    const response = NextResponse.redirect(request.nextUrl);
-    return response;
+    return privateRedirect(request.nextUrl);
   }
 
   // Convert old module_id to module
@@ -58,8 +63,7 @@ export function middleware(request) {
     const moduleId = searchParams.get("module_id");
     searchParams.delete("module_id");
     searchParams.set("module", moduleId);
-    const response = NextResponse.redirect(request.nextUrl);
-    return response;
+    return privateRedirect(request.nextUrl);
   }
 
   if (protectedRoutes.includes(pathname)) {
@@ -72,7 +76,7 @@ export function middleware(request) {
     // the cause of the "redirected the first time, ok the second time" bug.
     if (cartListValue === "0") {
       const url = new URL("/home", request.url);
-      return NextResponse.redirect(url);
+      return privateRedirect(url);
     }
   }
 

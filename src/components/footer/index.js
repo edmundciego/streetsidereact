@@ -15,7 +15,9 @@ const FooterComponent = ({ configData }) => {
 
   // /home has ScrollUpButton above the BottomNav → needs more clearance
   // other pages just need BottomNav height (65px)
-  const mobileBottomMargin = isLandingPage ? 0 : isHomePage ? "120px" : "65px";
+  const mobileBottomMargin = isLandingPage
+    ? 0
+    : `calc(${isHomePage ? "120px" : "65px"} + env(safe-area-inset-bottom, 0px))`;
 
   return (
     /* Outer wrapper — #f7f7f7 background */
@@ -24,7 +26,8 @@ const FooterComponent = ({ configData }) => {
       sx={{
         backgroundColor: (theme) => theme.palette.background.default,
         mt: { xs: "1.5rem", sm: "3rem", md: isLandingPage ? "2rem" : "4rem" },
-        mb: { xs: mobileBottomMargin, md: 0 },
+        mb: mobileBottomMargin,
+        "@media (min-width:1180.01px)": { mb: 0 },
       }}
     >
       {/* Main white card — top corners 60px rounded */}

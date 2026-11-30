@@ -1,5 +1,5 @@
 /* Streetside public runtime cache. Never cache authenticated or mutating API requests. */
-const VERSION = "streetside-runtime-v1";
+const VERSION = "streetside-runtime-v2";
 const CACHE = {
   static: `${VERSION}-static`,
   images: `${VERSION}-images`,
@@ -34,7 +34,7 @@ self.addEventListener("activate", (event) => {
             .filter(
               (key) =>
                 key.startsWith("streetside-runtime-") &&
-                !key.startsWith(VERSION)
+                !key.startsWith(`${VERSION}-`)
             )
             .map((key) => caches.delete(key))
         )
@@ -47,22 +47,28 @@ self.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
 });
 
+// Synthetic keys are local to Cache Storage and are never sent over the network.
+// Encoding the complete URL separately avoids collisions with real query parameters.
 const cacheKey = (request) => {
-  const url = new URL(request.url);
-  // Cache API does not key by arbitrary request headers. Keep the public API
-  // variants separate for language, zone, and module without touching normal
-  // query parameters.
-  ["x-localization", "zoneid", "moduleid"].forEach((header) => {
-    const value = request.headers.get(header);
-    if (value) url.searchParams.set(`__ss_${header}`, value);
-  });
+  const url = new URL("/__streetside_cache_v2__", self.location.origin);
+  url.searchParams.set("url", request.url);
+  ["x-localization", "zoneid", "moduleid", "latitude", "longitude"].forEach(
+    (header) => {
+      // Distinguish an absent header from a present but empty one.
+      if (request.headers.has(header)) url.searchParams.set(header, request.headers.get(header));
+    }
+  );
   return new Request(url.toString(), { method: "GET" });
 };
 
 const cacheMetadataKey = (request) => {
-  const url = new URL(cacheKey(request).url);
-  url.searchParams.set("__ss_cached_at", "1");
-  return new Request(url.toString(), { method: "GET" });
+  const url = new URL(request.url);
+  // `trim` passes an already-synthetic data key.
+  const keyUrl = url.pathname === "/__streetside_cache_v2__" && url.origin === self.location.origin
+    ? url
+    : new URL(cacheKey(request).url);
+  keyUrl.searchParams.set("__ss_cached_at", "1");
+  return new Request(keyUrl.toString(), { method: "GET" });
 };
 
 const fresh = async (cache, request, response, maxAge) => {
@@ -88,17 +94,28 @@ const trim = async (cacheName, limit) => {
 };
 
 const put = async (cacheName, request, response, limit) => {
-  if (!response || !(response.ok || response.type === "opaque"))
-    return response;
-  const cache = await caches.open(cacheName);
-  await cache.put(cacheKey(request), response.clone());
-  await cache.put(
-    cacheMetadataKey(request),
-    new Response(String(Date.now()), {
-      headers: { "content-type": "text/plain" },
-    })
-  );
-  if (limit) await trim(cacheName, limit);
+  if (!response || !(response.ok || response.type === "opaque")) return response;
+  // Opaque API responses cannot be checked for privacy directives.
+  if (response.type === "opaque" && new URL(request.url).pathname.startsWith("/api/")) return response;
+  try {
+    const cache = await caches.open(cacheName);
+    const cacheControl = response.headers.get("cache-control") || "";
+    // Cache Storage does not enforce HTTP cache directives on our behalf.
+    if (/\b(?:private|no-store|no-cache)\b/i.test(cacheControl)) {
+      await Promise.all([cache.delete(cacheKey(request)), cache.delete(cacheMetadataKey(request))]);
+      return response;
+    }
+    await cache.put(cacheKey(request), response.clone());
+    await cache.put(
+      cacheMetadataKey(request),
+      new Response(String(Date.now()), {
+        headers: { "content-type": "text/plain" },
+      })
+    );
+    if (limit) await trim(cacheName, limit);
+  } catch (_) {
+    // A full cache or unsupported response must not break a successful request.
+  }
   return response;
 };
 
@@ -114,21 +131,34 @@ const cacheFirst = async (request, cacheName, maxAge, limit) => {
   }
 };
 
-const staleWhileRevalidate = async (request, cacheName, maxAge, limit) => {
-  const cache = await caches.open(cacheName);
-  const cached = await cache.match(cacheKey(request));
-  const network = fetch(request)
-    .then((response) => put(cacheName, request, response, limit))
-    .catch(() => null);
-  if (await fresh(cache, request, cached, maxAge)) {
-    network.catch(() => null);
-    return cached;
-  }
-  return (await network) || cached || fetch(request);
+const staleWhileRevalidate = (request, cacheName, maxAge, limit, event) => {
+  let finishUpdate;
+  const updateFinished = new Promise((resolve) => { finishUpdate = resolve; });
+  // Register synchronously during the fetch event, before the first await.
+  event.waitUntil(updateFinished);
+  return (async () => {
+    try {
+      const cache = await caches.open(cacheName);
+      const cached = await cache.match(cacheKey(request));
+      const network = fetch(request)
+        .then((response) => put(cacheName, request, response, limit))
+        .catch(() => null)
+        .finally(finishUpdate);
+      if (await fresh(cache, request, cached, maxAge)) return cached;
+      return (await network) || cached || fetch(request);
+    } catch (error) {
+      finishUpdate();
+      throw error;
+    }
+  })();
 };
 
 const isPublicRequest = (request) =>
-  request.method === "GET" && !request.headers.has("authorization");
+  request.method === "GET" &&
+  !request.headers.has("authorization") &&
+  !request.headers.has("proxy-authorization") &&
+  !/\b(?:no-store|no-cache)\b/i.test(request.headers.get("cache-control") || "") &&
+  request.cache !== "no-store" && request.cache !== "reload";
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -144,15 +174,39 @@ self.addEventListener("fetch", (event) => {
     );
     return;
   }
-  if (path.startsWith("/_next/static/")) {
+  const isApi = path.startsWith("/api/");
+  if (isApi) {
+    // Only these exact endpoints have been checked for anonymous public use.
+    // Search/recommendation, detail, account and unknown endpoints stay network-only.
+    if (url.origin !== self.location.origin && url.hostname !== "base.streetsideapp.com") return;
+    // Do not cache requests that can carry ambient API cookies.
+    if (request.credentials === "include" ||
+        (url.origin === self.location.origin && request.credentials !== "omit") ||
+        request.headers.has("guestid")) return;
+    let age;
+    let cacheName = CACHE.content;
+    let limit = MAX_ENTRIES.content;
+    if (path === "/api/v1/config") age = MAX_AGE.config;
+    else if (path === "/api/v1/react-landing-page") age = MAX_AGE.landing;
+    else if (["/api/v1/categories", "/api/v1/module"].includes(path)) age = MAX_AGE.reference;
+    else if (["/api/v1/stores/latest", "/api/v1/stores/popular"].includes(path)) {
+      age = MAX_AGE.catalog;
+      cacheName = CACHE.catalog;
+      limit = MAX_ENTRIES.catalog;
+    }
+    if (age) event.respondWith(staleWhileRevalidate(request, cacheName, age, limit, event));
+    return;
+  }
+  if (url.origin === self.location.origin && path.startsWith("/_next/static/")) {
     event.respondWith(
       cacheFirst(request, CACHE.static, MAX_AGE.image, MAX_ENTRIES.static)
     );
     return;
   }
   if (
-    /\.(?:png|jpe?g|webp|gif|svg|ico|avif)$/i.test(path) ||
-    path.startsWith("/_next/image")
+    url.origin === self.location.origin &&
+    (/\.(?:png|jpe?g|webp|gif|svg|ico|avif)$/i.test(path) ||
+      (url.origin === self.location.origin && path === "/_next/image"))
   ) {
     event.respondWith(
       cacheFirst(request, CACHE.images, MAX_AGE.image, MAX_ENTRIES.images)
@@ -161,66 +215,13 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.hostname === "fonts.googleapis.com") {
     event.respondWith(
-      staleWhileRevalidate(
-        request,
-        CACHE.content,
-        24 * 60 * 60 * 1000,
-        MAX_ENTRIES.content
-      )
+      staleWhileRevalidate(request, CACHE.content, 24 * 60 * 60 * 1000, MAX_ENTRIES.content, event)
     );
     return;
   }
   if (url.hostname === "fonts.gstatic.com") {
     event.respondWith(
-      cacheFirst(
-        request,
-        CACHE.static,
-        365 * 24 * 60 * 60 * 1000,
-        MAX_ENTRIES.static
-      )
-    );
-    return;
-  }
-  if (!/\/api\/v1\//.test(path)) return;
-
-  if (/\/api\/v1\/config$/.test(path)) {
-    event.respondWith(
-      staleWhileRevalidate(
-        request,
-        CACHE.content,
-        MAX_AGE.config,
-        MAX_ENTRIES.content
-      )
-    );
-  } else if (/\/api\/v1\/react-landing-page$/.test(path)) {
-    event.respondWith(
-      staleWhileRevalidate(
-        request,
-        CACHE.content,
-        MAX_AGE.landing,
-        MAX_ENTRIES.content
-      )
-    );
-  } else if (/\/api\/v1\/(categories|module)(?:\/|$)/.test(path)) {
-    event.respondWith(
-      staleWhileRevalidate(
-        request,
-        CACHE.content,
-        MAX_AGE.reference,
-        MAX_ENTRIES.content
-      )
-    );
-  } else if (
-    /\/api\/v1\/(items|stores|banners|campaigns|flash-sales)(?:\/|$)/.test(path)
-  ) {
-    // Keep public browse results responsive while a fresh 60s copy is revalidated.
-    event.respondWith(
-      staleWhileRevalidate(
-        request,
-        CACHE.catalog,
-        MAX_AGE.catalog,
-        MAX_ENTRIES.catalog
-      )
+      cacheFirst(request, CACHE.static, 365 * 24 * 60 * 60 * 1000, MAX_ENTRIES.static)
     );
   }
 });

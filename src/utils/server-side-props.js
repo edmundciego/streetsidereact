@@ -1,4 +1,5 @@
 import { checkMaintenanceMode } from "./serverSidePropsHelper";
+import { setPrivateSsrCache } from "utils/ssrCache";
 
 /**
  * Shared SSR bootstrap for pages that need configuration, but not the landing
@@ -7,6 +8,7 @@ import { checkMaintenanceMode } from "./serverSidePropsHelper";
  */
 export const getServerSideProps = async (context) => {
   const { req, res } = context;
+  setPrivateSsrCache(res);
   const language = req.cookies.languageSetting;
   const configRes = await fetch(
     `${process.env.NEXT_PUBLIC_BASE_URL}/api/v1/config`,
@@ -31,9 +33,5 @@ export const getServerSideProps = async (context) => {
     };
   }
 
-  res.setHeader(
-    "Cache-Control",
-    "public, s-maxage=3600, stale-while-revalidate"
-  );
   return { props: { configData } };
 };

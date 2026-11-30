@@ -1,3 +1,4 @@
+import { setPrivateSsrCache } from "utils/ssrCache";
 import CssBaseline from "@mui/material/CssBaseline";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo } from "react";
@@ -74,7 +75,8 @@ const Index = ({ configData, serviceDetailsData }) => {
 export default Index;
 
 export const getServerSideProps = async (context) => {
-  const { req, res, query } = context;
+  setPrivateSsrCache(context.res);
+  const { req, query } = context;
   const language = req.cookies.languageSetting || "en";
   const serviceId = query.id;
   const moduleId = req.cookies?.selectedModuleId;
@@ -148,10 +150,6 @@ export const getServerSideProps = async (context) => {
     }
   }
 
-  res.setHeader(
-    "Cache-Control",
-    "public, s-maxage=60, stale-while-revalidate=300",
-  );
 
   return {
     props: {
