@@ -1,4 +1,4 @@
-import { alpha, Avatar, Box, Stack, Typography, useTheme } from "@mui/material";
+import { alpha, Avatar, Box, Button, Stack, Typography, useTheme } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getDateFormat } from "utils/CustomFunctions";
@@ -45,7 +45,7 @@ const Thumbs = ({ items }) => {
   );
 };
 
-const ReviewItem = ({ review, storename }) => {
+export const ReviewItem = ({ review, storename }) => {
   const theme = useTheme();
   const { t } = useTranslation();
   const [showFull, setShowFull] = useState(false);
@@ -277,30 +277,34 @@ const ReviewItem = ({ review, storename }) => {
   );
 };
 
-const ProductReviewsSection = ({ productId, storename }) => {
+// Shared renderer for reviews supplied by feature-specific endpoints, such as
+// rental vehicles. ProductReviewsSection below continues to own the product
+// review query and uses the same item layout.
+export const ReviewsSection = ({
+  id,
+  reviews = [],
+  storename,
+  collapsedCount,
+  totalCount,
+  onExpand,
+}) => {
   const theme = useTheme();
   const { t } = useTranslation();
-  const [offSet] = useState(1);
-  const [page_limits] = useState(10);
+  const [expanded, setExpanded] = useState(false);
+  const total = Number(totalCount) || reviews.length;
+  const hasCollapsedItems =
+    Number.isFinite(collapsedCount) &&
+    (reviews.length > collapsedCount || total > collapsedCount);
+  const visibleReviews =
+    !expanded && Number.isFinite(collapsedCount)
+      ? reviews.slice(0, collapsedCount)
+      : reviews;
 
-  const { data, refetch } = useGetProductReviews({
-    productId,
-    offSet,
-    page_limits,
-  });
-
-  useEffect(() => {
-    if (productId) {
-      refetch();
-    }
-  }, [productId]);
-
-  const reviews = useMemo(() => data?.reviews ?? [], [data]);
-
-  if (!reviews?.length) return null;
+  if (reviews.length === 0) return null;
 
   return (
     <Box
+      id={id}
       sx={{
         width: "100%",
         backgroundColor: theme.palette.background.paper,
@@ -332,12 +336,48 @@ const ProductReviewsSection = ({ productId, storename }) => {
           />
         }
       >
-        {reviews.map((review) => (
+        {visibleReviews.map((review) => (
           <ReviewItem key={review?.id} review={review} storename={storename} />
         ))}
       </Stack>
+
+      {hasCollapsedItems && (
+        <Button
+          onClick={() => {
+            const nextExpanded = !expanded;
+            setExpanded(nextExpanded);
+            if (nextExpanded) onExpand?.();
+          }}
+          sx={{ mt: 1, minHeight: 44, px: 1 }}
+        >
+          {expanded ? t("See Less") : t("See More")}
+        </Button>
+      )}
     </Box>
   );
+};
+
+const ProductReviewsSection = ({ productId, storename }) => {
+  const [offSet] = useState(1);
+  const [page_limits] = useState(10);
+
+  const { data, refetch } = useGetProductReviews({
+    productId,
+    offSet,
+    page_limits,
+  });
+
+  useEffect(() => {
+    if (productId) {
+      refetch();
+    }
+  }, [productId]);
+
+  const reviews = useMemo(() => data?.reviews ?? [], [data]);
+
+  if (!reviews?.length) return null;
+
+  return <ReviewsSection reviews={reviews} storename={storename} />;
 };
 
 export default ProductReviewsSection;

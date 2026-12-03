@@ -13,6 +13,7 @@ import { getOrCreateServerSessionUuid } from "helper-functions/sessionUuid";
 import { useRouter } from "next/router";
 import { useGetItemDetails } from "api-manage/hooks/react-query/product-details/useGetItemDetails";
 import { loadServerConfig } from "utils/serverConfigLoader";
+import { setPrivateSsrCache } from "utils/ssrCache";
 import { appendServerTiming } from "utils/serverTiming";
 import { saveModuleParam } from "utils/moduleParamManager";
 import { setSelectedModule } from "redux/slices/utils";
@@ -143,6 +144,7 @@ export default Index;
 
 export const getServerSideProps = async (context) => {
   const { req, res, query } = context;
+  setPrivateSsrCache(res);
   const language = req.cookies.languageSetting || "en";
   const uuid = getOrCreateServerSessionUuid(req, res);
   const productId = query.id;
@@ -211,10 +213,6 @@ export const getServerSideProps = async (context) => {
     }
   }
 
-  res.setHeader(
-    "Cache-Control",
-    "public, s-maxage=60, stale-while-revalidate=300",
-  );
   appendServerTiming(res, "ssr-data", performance.now() - startedAt);
 
   return {

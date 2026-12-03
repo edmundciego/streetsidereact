@@ -39,11 +39,24 @@ const BogoOfferCard = ({ data, onClick: onClickOverride }) => {
       );
     });
 
+  const prefetchOffer = () => {
+    if (onClickOverride || !data?.id) return;
+    const target = moduleParam
+      ? `/bogo-list/${data.id}?module=${encodeURIComponent(moduleParam)}`
+      : `/bogo-list/${data.id}`;
+    void router.prefetch(target).catch(() => {});
+  };
+
   return (
     <CardRoot
       role="button"
       tabIndex={0}
       onClick={handleClick}
+      onPointerEnter={(event) => {
+        if (event.buttons === 0) prefetchOffer();
+      }}
+      onFocus={prefetchOffer}
+      onTouchStart={prefetchOffer}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();

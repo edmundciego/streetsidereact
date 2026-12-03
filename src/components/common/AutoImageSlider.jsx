@@ -77,6 +77,8 @@ const AutoImageSlider = ({
 
   // An empty src makes NextImage paint its placeholder.
   const slides = count > 0 ? images : [""];
+  const canAdvance = loop || slide.active < count - 1;
+  const nextIndex = count > 0 ? (slide.active + 1) % count : -1;
 
   return (
     <Box
@@ -99,6 +101,14 @@ const AutoImageSlider = ({
       {slides.map((src, index) => {
         const isActive = index === slide.active;
         const isLeaving = index === slide.previous;
+        const isNext =
+          playing && count > 1 && canAdvance && index === nextIndex;
+
+        // Keep the current and outgoing slides for the transition, and load
+        // one image ahead while the carousel is playing. The remaining gallery
+        // images can wait until the user reaches them.
+        if (!isActive && !isLeaving && !isNext) return null;
+
         let animation = "none";
         if (isActive && slide.previous !== null) {
           animation = `${slideIn} ${duration}ms ease-out both`;

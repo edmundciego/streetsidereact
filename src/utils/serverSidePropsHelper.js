@@ -1,5 +1,6 @@
 import { getApiContent } from "api-manage/getApiContent";
 import { fetchPageMetadata } from "utils/fetchPageMetaData";
+import fetchWithTimeoutRetry from "utils/fetchWithTimeoutRetry";
 import { getPublicPageData } from "utils/publicPageCache";
 import { setPrivateSsrCache } from "utils/ssrCache";
 
@@ -24,7 +25,9 @@ const fetchConfig = (language) => {
   return getPublicPageData(
     JSON.stringify([url, language, origin]),
     async () => {
-      const response = await fetch(url, {
+      const response = await fetchWithTimeoutRetry(url, {
+        timeoutMs: 3500,
+        retries: 0,
         headers: {
           "X-software-id": 33571750,
           "X-server": "server",
@@ -50,10 +53,8 @@ export const getCommonServerSideProps = async (
 
   // Config and page metadata are independent documents — start both
   // requests in parallel instead of paying two sequential round-trips.
-  const [config, metaData] = await Promise.all([
-    fetchConfig(language),
-    fetchPageMetadata(pageName, pageId, language),
-  ]);
+  const metadataPromise = fetchPageMetadata(pageName, pageId, language);
+  const config = await fetchConfig(language);
 
   if (
     checkMaintenanceMode(config) &&
@@ -67,6 +68,8 @@ export const getCommonServerSideProps = async (
       },
     };
   }
+
+  const metaData = await metadataPromise;
 
   return {
     props: {

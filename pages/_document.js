@@ -14,12 +14,6 @@ class CustomDocument extends Document {
     return (
       <Html lang="en">
         <Head>
-          <link rel="preconnect" href="https://fonts.googleapis.com" />
-          <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-          <link
-            rel="stylesheet"
-            href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500;1,600;1,700&family=Rubik:wght@300;400;500;600;700&display=swap"
-          />
           <script
             dangerouslySetInnerHTML={{
               __html: `
@@ -52,17 +46,6 @@ class CustomDocument extends Document {
                 })();
               `,
             }}
-          />
-          {/* Social login scripts */}
-          <script
-            type="application/javascript"
-            src="https://accounts.google.com/gsi/client"
-            async
-          />
-          <script
-            type="text/javascript"
-            src="https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js"
-            async
           />
           <meta name="theme-color" content="#111827" />
 
@@ -203,9 +186,64 @@ const ANALYTICS_TTL_MS = 5 * 60 * 1000;
 let cachedAnalyticsConfig = null;
 let cachedAnalyticsAt = 0;
 
+const fetchAnalyticsConfig = async (ctx, uuid) => {
+  if (
+    cachedAnalyticsConfig &&
+    Date.now() - cachedAnalyticsAt < ANALYTICS_TTL_MS
+  ) {
+    return cachedAnalyticsConfig;
+  }
+
+  const analyticsStartedAt = performance.now();
+  try {
+    const baseUrl =
+      (process.env.NEXT_PUBLIC_BASE_URL || "").replace(/\/+$/, "") ||
+      "https://yourdomain.com";
+    const response = await fetchWithTimeoutRetry(
+      `${baseUrl}/api/v1/config/get-analytic-scripts`,
+      {
+        timeoutMs: 1500,
+        retries: 0,
+        headers: {
+          "X-software-id": 33571750,
+          "X-server": "server",
+          origin: process.env.NEXT_CLIENT_HOST_URL || "http://localhost:3000",
+          uuid,
+        },
+      },
+    );
+    if (!response.ok) {
+      throw new Error(`Analytics config failed with status ${response.status}`);
+    }
+
+    // v4.2 wraps the script list in the standard envelope.
+    const data = getApiList(await response.json());
+    const analyticsConfig = {};
+    if (Array.isArray(data)) {
+      data.forEach((item) => {
+        if (item.type && item.script_id) {
+          analyticsConfig[item.type] = item.script_id;
+        }
+      });
+    }
+
+    cachedAnalyticsConfig = analyticsConfig;
+    cachedAnalyticsAt = Date.now();
+    return analyticsConfig;
+  } catch (error) {
+    console.error("Error fetching analytics config:", error);
+    return cachedAnalyticsConfig || {};
+  } finally {
+    appendServerTiming(ctx.res, "analytics", performance.now() - analyticsStartedAt);
+  }
+};
+
 CustomDocument.getInitialProps = async (ctx) => {
-  const documentStartedAt = performance.now();
   const uuid = getOrCreateServerSessionUuid(ctx.req, ctx.res);
+  // Start this independent request before rendering so a cold analytics cache
+  // overlaps with the page and Emotion SSR work instead of adding a waterfall.
+  const analyticsConfigPromise = fetchAnalyticsConfig(ctx, uuid);
+  const documentStartedAt = performance.now();
   const originalRenderPage = ctx.renderPage;
   const cache = createEmotionCache();
   const { extractCriticalToChunks } = createEmotionServer(cache);
@@ -225,53 +263,8 @@ CustomDocument.getInitialProps = async (ctx) => {
     />
   ));
 
-  // 🛠 Fetch analytics config server-side
-  let analyticsConfig = {};
-  // `_document.getInitialProps` runs on EVERY server render, so this fetch was
-  // firing once per page view on every route — checkout included. The analytics
-  // script ids change rarely, so memoise them for the life of the server
-  // process (with a TTL) instead of paying an API round trip per request.
-  if (
-    cachedAnalyticsConfig &&
-    Date.now() - cachedAnalyticsAt < ANALYTICS_TTL_MS
-  ) {
-    analyticsConfig = cachedAnalyticsConfig;
-  } else {
-    try {
-      const baseUrl =
-        (process.env.NEXT_PUBLIC_BASE_URL || "").replace(/\/+$/, "") ||
-        "https://yourdomain.com";
-      const analyticsStartedAt = performance.now();
-      const res = await fetchWithTimeoutRetry(`${baseUrl}/api/v1/config/get-analytic-scripts`, {
-        timeoutMs: 1500,
-        retries: 0,
-        headers: {
-          "X-software-id": 33571750,
-          "X-server": "server",
-          origin: process.env.NEXT_CLIENT_HOST_URL || "http://localhost:3000",
-          uuid,
-        },
-      });
-      if (!res.ok) throw new Error(`Analytics config failed with status ${res.status}`);
-      // v4.2 wraps the script list in the standard envelope, so a raw
-      // Array.isArray() check silently skipped every analytics tag.
-      const data = getApiList(await res.json());
-      if (Array.isArray(data)) {
-        data.forEach((item) => {
-          if (item.type && item.script_id)
-            analyticsConfig[item.type] = item.script_id;
-        });
-      }
-      cachedAnalyticsConfig = analyticsConfig;
-      cachedAnalyticsAt = Date.now();
-      appendServerTiming(ctx.res, "analytics", performance.now() - analyticsStartedAt);
-    } catch (err) {
-      console.error("Error fetching analytics config:", err);
-      analyticsConfig = cachedAnalyticsConfig || {};
-    }
-  }
-
   appendServerTiming(ctx.res, "document", performance.now() - documentStartedAt);
+  const analyticsConfig = await analyticsConfigPromise;
 
   return {
     ...initialProps,

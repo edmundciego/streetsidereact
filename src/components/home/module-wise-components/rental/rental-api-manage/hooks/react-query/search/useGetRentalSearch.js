@@ -126,7 +126,7 @@ export default function useGetRentalSearch(pageParams,handleAPiCallOnSuccess) {
         Boolean(moduleId) &&
         (isProviderVehiclesEndpoint ? Boolean(pageParams?.provider_id) : true),
       onError: onSingleErrorResponse,
-      cacheTime: "0",
+      cacheTime: 60 * 1000,
       onSuccess:handleAPiCallOnSuccess
     }
   );

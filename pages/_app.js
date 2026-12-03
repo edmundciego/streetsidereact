@@ -1,4 +1,5 @@
 import "../src/styles/globals.css";
+import "../src/styles/fonts.css";
 import "../src/styles/nprogress.css";
 import "../src/styles/flaticon-subset.css";
 import { CacheProvider } from "@emotion/react";
@@ -11,16 +12,13 @@ import { createTheme } from "theme";
 import CssBaseline from "@mui/material/CssBaseline";
 import { RTL } from "components/rtl";
 import { Toaster } from "react-hot-toast";
-import { getServerSideProps } from "./index";
 import { SettingsConsumer, SettingsProvider } from "contexts/settings-context";
 import { PusherProvider } from "contexts/pusher-context";
 import { loadLanguage } from "../src/language/i18n";
 import { QueryClient, QueryClientProvider } from "react-query";
-import { ReactQueryDevtools } from "react-query/devtools";
 import nProgress from "nprogress";
 import Router from "next/router";
 import { persistStore } from "redux-persist";
-import { useTranslation } from "react-i18next";
 import useScrollToTop from "../src/api-manage/hooks/custom-hooks/useScrollToTop";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { LOCATION_CHANGED_EVENT } from "../src/utils/locationChange";
@@ -33,14 +31,9 @@ import {
   startNavigationTiming,
 } from "../src/utils/navigationTiming";
 
-
-Router.events.on("routeChangeStart", nProgress.start);
-Router.events.on("routeChangeError", nProgress.done);
-Router.events.on("routeChangeComplete", nProgress.done);
-
 export const currentVersion = process.env.NEXT_PUBLIC_SITE_VERSION;
 const clientSideEmotionCache = createEmotionCache();
-const queryClient = new QueryClient({
+const createQueryClient = () => new QueryClient({
   defaultOptions: {
     queries: {
       cacheTime: 1000 * 60 * 5, // 5 minutes
@@ -56,7 +49,22 @@ const queryClient = new QueryClient({
   },
 });
 
+// Keep the persistor for the browser app lifetime. Starting it in the render
+// body used to add a persistence subscription on every app rerender, and
+// starting it on the server uses the no-op storage without restoring anything.
+let browserPersistor;
+const startBrowserPersistence = () => {
+  if (typeof window !== "undefined" && !browserPersistor) {
+    browserPersistor = persistStore(store);
+  }
+};
+
 function MyApp(props) {
+  // React Query caches are request-scoped during SSR and stable for the life of
+  // the browser app. A module-level client shared server-side could retain one
+  // visitor's query data for another request.
+  const [queryClient] = useState(createQueryClient);
+
   const {
     Component,
     emotionCache = clientSideEmotionCache,
@@ -65,7 +73,11 @@ function MyApp(props) {
     initialLanguage,
   } = props;
   const getLayout = Component.getLayout ?? ((page) => page);
-  const { t } = useTranslation();
+
+  // Start persistence after commit so rendering remains side-effect free.
+  useEffect(() => {
+    startBrowserPersistence();
+  }, []);
 
   // Bumped whenever the delivery location changes (see utils/locationChange).
   // Keying the layout + page on it remounts them, so every component re-reads
@@ -105,9 +117,6 @@ function MyApp(props) {
       Router.events.off("routeChangeComplete", handleComplete);
     };
   }, []);
-
-  // Persist store
-  let persistor = persistStore(store);
 
   // Version check
   useEffect(() => {
@@ -185,7 +194,6 @@ function MyApp(props) {
 }
 
 export default MyApp;
-export { getServerSideProps };
 
 const getThemeFromCookieHeader = (cookieHeader = "") => {
   const match = cookieHeader.match(/(?:^|;\s*)themeMode=(dark|light)(?:;|$)/);

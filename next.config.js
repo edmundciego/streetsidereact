@@ -1,5 +1,6 @@
 const nextConfig = {
   reactStrictMode: true,
+  compress: true,
   // Hide Next.js dev-mode indicator (bottom-left "N" badge)
   devIndicators: {
     buildActivity: false,
@@ -7,6 +8,14 @@ const nextConfig = {
   },
   experimental: {
     swcPlugins: [],
+    optimizePackageImports: [
+      "@mui/material",
+      "@mui/icons-material",
+      "@mui/system",
+      "@mui/lab",
+      "@emotion/react",
+      "@emotion/styled",
+    ],
   },
   compiler: {
     removeConsole: process.env.NODE_ENV === 'production' ? {
@@ -14,6 +23,8 @@ const nextConfig = {
     } : false,
   },
   images: {
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 86400,
     remotePatterns: [
       {
         protocol: 'http',

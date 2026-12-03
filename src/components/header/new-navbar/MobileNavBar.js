@@ -264,12 +264,35 @@ const MobileNavBar = ({ configData, location, setLocation, setOpenSignIn }) => {
     return isDark ? "rgba(59,130,246,0.15)" : "#f1f6fd";
   };
 
-  const goToSection = (s) => {
+  const getModuleHomeTarget = (item) => {
+    const moduleIdentifier = getModuleIdentifier(item);
+    return moduleIdentifier
+      ? `/home?module=${encodeURIComponent(moduleIdentifier)}`
+      : null;
+  };
+
+  const prefetchRoute = (target) => {
+    if (target) void router.prefetch(target).catch(() => {});
+  };
+
+  const prefetchModuleHome = (item) => {
+    // On /home the module tab changes only the query string and is already
+    // handled with shallow routing, so there is no new page bundle to warm.
+    if (router.pathname !== "/home") {
+      prefetchRoute(getModuleHomeTarget(item));
+    }
+  };
+
+  const getSectionTarget = (s) => {
     const moduleParam = router.query.module;
-    router.push({
+    return {
       pathname: `/home/${s.id}`,
       query: moduleParam ? { module: moduleParam } : undefined,
-    });
+    };
+  };
+
+  const goToSection = (s) => {
+    void router.push(getSectionTarget(s)).catch(() => {});
   };
 
   // ── Module switching — always redirect to /home?module=... from any page ──
@@ -601,7 +624,19 @@ const MobileNavBar = ({ configData, location, setLocation, setOpenSignIn }) => {
                     <Box
                       key={mod.id}
                       data-active={isActive}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => handleSelectModule(mod)}
+                      onPointerEnter={(event) => {
+                        if (event.buttons === 0) prefetchModuleHome(mod);
+                      }}
+                      onFocus={() => prefetchModuleHome(mod)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          handleSelectModule(mod);
+                        }
+                      }}
                       sx={{
                         flexShrink: 0,
                         px: "16px",
@@ -747,6 +782,23 @@ const MobileNavBar = ({ configData, location, setLocation, setOpenSignIn }) => {
                     <Box
                       key={s.id}
                       onClick={() => goToSection(s)}
+                      role="button"
+                      tabIndex={0}
+                      onPointerEnter={(event) => {
+                        if (event.buttons === 0) {
+                          prefetchRoute(getSectionTarget(s));
+                        }
+                      }}
+                      onFocus={() => prefetchRoute(getSectionTarget(s))}
+                      onTouchStart={() =>
+                        prefetchRoute(getSectionTarget(s))
+                      }
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          goToSection(s);
+                        }
+                      }}
                       sx={{
                         flexShrink: 0,
                         display: "inline-flex",

@@ -24,6 +24,23 @@ import { useGetVerifiedProviders } from "components/home/module-wise-components/
 
 const S = ({ children }) => children ?? null;
 
+const VerifiedProvidersSection = () => {
+  const { data, isLoading } = useGetVerifiedProviders();
+  const providersRaw =
+    data?.content?.data ??
+    data?.content?.stores ??
+    data?.stores ??
+    data?.providers ??
+    data?.data ??
+    data ??
+    null;
+
+  if (isLoading && !data) return <SliderShimmer variant="store" />;
+  if (!Array.isArray(providersRaw) || providersRaw.length === 0) return null;
+
+  return <VerifiedProviders data={data} isLoading={isLoading} />;
+};
+
 const Rental = ({ configData, landingPageData }) => {
   const { orderDetailsModalOpen } = useSelector((state) => state.utilsData);
 
@@ -31,21 +48,7 @@ const Rental = ({ configData, landingPageData }) => {
     ensureCheckoutKey();
   }, []);
 
-  const { data: verifiedProvidersData, isLoading: verifiedProvidersLoading } =
-    useGetVerifiedProviders();
-  // The verified endpoint answers with the API envelope ({ content: { data } }).
-  const verifiedProvidersListRaw =
-    verifiedProvidersData?.content?.data ??
-    verifiedProvidersData?.content?.stores ??
-    verifiedProvidersData?.stores ??
-    verifiedProvidersData?.providers ??
-    verifiedProvidersData?.data ??
-    verifiedProvidersData ??
-    null;
-  const hasVerifiedProviders =
-    isVerifiedStoreEnabled(configData) &&
-    Array.isArray(verifiedProvidersListRaw) &&
-    verifiedProvidersListRaw.length > 0;
+  const verifiedProvidersEnabled = isVerifiedStoreEnabled(configData);
   return (
     // Negative margin trims the shared footer's 4rem top margin on this page only.
     <Stack gap={{ xs: "16px", lg: "32px" }} sx={{ mb: { md: "-40px" } }}>
@@ -58,22 +61,25 @@ const Rental = ({ configData, landingPageData }) => {
 
       <S>
         <CustomContainer>
-          <VehicleCategories />
+          <LazySection skeleton={<SliderShimmer variant="brand" />}>
+            <VehicleCategories />
+          </LazySection>
         </CustomContainer>
       </S>
       <S>
         <CustomContainer>
-          <RentalBanner />
+          <LazySection skeleton={<SliderShimmer variant="banner" />}>
+            <RentalBanner />
+          </LazySection>
         </CustomContainer>
       </S>
 
       <S>
         {getToken() ? (
           <CustomContainer>
-            <LastOrdersSection
-              title={t("Your Last Trips")}
-              transparent
-            />
+            <LazySection skeleton={<SliderShimmer variant="product" />}>
+              <LastOrdersSection title={t("Your Last Trips")} transparent />
+            </LazySection>
           </CustomContainer>
         ) : null}
       </S>
@@ -102,15 +108,19 @@ const Rental = ({ configData, landingPageData }) => {
             overflowX: "hidden",
           }}
         >
-          <TopRatedVehicles />
+          <LazySection skeleton={<SliderShimmer variant="product" />}>
+            <TopRatedVehicles />
+          </LazySection>
         </CustomContainer>
       </S>
       <S>
         <CustomContainer noMobilePadding>
-          <MobileAppBanner />
+          <LazySection skeleton={<SliderShimmer variant="banner" />}>
+            <MobileAppBanner />
+          </LazySection>
         </CustomContainer>
       </S>
-      {hasVerifiedProviders && (
+      {verifiedProvidersEnabled && (
         <S>
           <CustomContainer
             sx={{
@@ -119,10 +129,9 @@ const Rental = ({ configData, landingPageData }) => {
               overflowX: "hidden",
             }}
           >
-            <VerifiedProviders
-              data={verifiedProvidersData}
-              isLoading={verifiedProvidersLoading}
-            />
+            <LazySection skeleton={<SliderShimmer variant="store" />}>
+              <VerifiedProvidersSection />
+            </LazySection>
           </CustomContainer>
         </S>
       )}

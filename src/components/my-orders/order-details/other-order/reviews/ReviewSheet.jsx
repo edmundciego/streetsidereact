@@ -13,7 +13,6 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { dmSans } from "theme/base-theme-options";
 import ReviewCard from "./partials/ReviewCard";
 import { REVIEW_VARIANTS } from "./reviewVariants";
 import useReviewFlow from "./useReviewFlow";
@@ -211,7 +210,7 @@ const ReviewSheet = ({
       sx={{ zIndex: theme.zIndex.modal + 10 }}
       PaperProps={{
         sx: {
-          fontFamily: dmSans.style.fontFamily,
+          fontFamily: "'DM Sans', sans-serif",
           boxShadow: `0px 16px 32px -8px ${alpha(theme.palette.neutral[900], 0.3)}`,
           ...(isSmall
             ? {

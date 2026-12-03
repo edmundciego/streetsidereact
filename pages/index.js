@@ -14,10 +14,11 @@ import fetchWithTimeoutRetry from "../src/utils/fetchWithTimeoutRetry";
 import { loadServerConfig } from "../src/utils/serverConfigLoader";
 import { appendServerTiming } from "../src/utils/serverTiming";
 import { getOrCreateServerSessionUuid } from "helper-functions/sessionUuid";
+import { setPrivateSsrCache } from "utils/ssrCache";
 
 const Root = (props) => {
   const { configData, landingPageData } = props;
-  const { data } = useGetLandingPage();
+  const { data } = useGetLandingPage({ initialData: landingPageData });
   const displayLandingPageData = data ?? landingPageData;
   const dispatch = useDispatch();
   // getServerSideProps already fetched /api/v1/config and handed it to us as
@@ -64,16 +65,19 @@ const Root = (props) => {
 export default Root;
 export const getServerSideProps = async (context) => {
   const { req, res } = context;
+  setPrivateSsrCache(res);
   const language = req.cookies.languageSetting;
   const uuid = getOrCreateServerSessionUuid(req, res);
   const startedAt = performance.now();
   const landingStartedAt = performance.now();
+  const landingAbortController = new AbortController();
   const landingRequest = fetchWithTimeoutRetry(
     `${(process.env.NEXT_PUBLIC_BASE_URL || "").replace(/\/+$/, "")}/api/v1/react-landing-page`,
     {
       method: "GET",
       timeoutMs: 3500,
       retries: 0,
+      signal: landingAbortController.signal,
       headers: {
         "X-software-id": 33571750,
         "X-server": "server",
@@ -89,34 +93,35 @@ export const getServerSideProps = async (context) => {
     }))
     .catch(() => null);
 
-  const [configResult, landingPageSettled] = await Promise.all([
-    loadServerConfig({
-      language,
-      origin: process.env.NEXT_CLIENT_HOST_URL,
-      moduleId: req.cookies?.selectedModuleId,
-      zoneIds: req.cookies?.zoneid,
-      uuid,
-    }),
-    landingRequest,
-  ]);
+  const configResult = await loadServerConfig({
+    language,
+    origin: process.env.NEXT_CLIENT_HOST_URL,
+    moduleId: req.cookies?.selectedModuleId,
+    zoneIds: req.cookies?.zoneid,
+    uuid,
+  });
   const config = configResult.config;
   appendServerTiming(res, "config", configResult.durationMs);
-  if (landingPageSettled) {
-    appendServerTiming(res, "landing", landingPageSettled.durationMs);
-  }
   if (!config) {
+    landingAbortController.abort();
     return {
       redirect: { destination: "/500", permanent: false },
     };
   }
 
   if (checkMaintenanceMode(config)) {
+    landingAbortController.abort();
     return {
       redirect: {
         destination: "/maintainance",
         permanent: false,
       },
     };
+  }
+
+  const landingPageSettled = await landingRequest;
+  if (landingPageSettled) {
+    appendServerTiming(res, "landing", landingPageSettled.durationMs);
   }
 
   let landingPageData = null;
@@ -129,12 +134,6 @@ export const getServerSideProps = async (context) => {
     }
   }
   appendServerTiming(res, "ssr-data", performance.now() - startedAt);
-  // Set cache control headers for 1 hour (3600 seconds)
-  res.setHeader(
-    "Cache-Control",
-    "public, s-maxage=3600, stale-while-revalidate",
-  );
-
   return {
     props: {
       configData: config,

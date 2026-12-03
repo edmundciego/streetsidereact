@@ -1,5 +1,6 @@
 import { checkMaintenanceMode } from "./serverSidePropsHelper";
 import { setPrivateSsrCache } from "utils/ssrCache";
+import { loadServerConfig } from "utils/serverConfigLoader";
 
 /**
  * Shared SSR bootstrap for pages that need configuration, but not the landing
@@ -9,20 +10,15 @@ import { setPrivateSsrCache } from "utils/ssrCache";
 export const getServerSideProps = async (context) => {
   const { req, res } = context;
   setPrivateSsrCache(res);
-  const language = req.cookies.languageSetting;
-  const configRes = await fetch(
-    `${process.env.NEXT_PUBLIC_BASE_URL}/api/v1/config`,
-    {
-      method: "GET",
-      headers: {
-        "X-software-id": 33571750,
-        "X-server": "server",
-        "X-localization": language,
-        origin: process.env.NEXT_CLIENT_HOST_URL,
-      },
-    }
-  );
-  const configData = await configRes.json();
+  const language = req.cookies.languageSetting || "en";
+  const { config: configData } = await loadServerConfig({
+    language,
+    origin: process.env.NEXT_CLIENT_HOST_URL,
+  });
+
+  if (!configData) {
+    throw new Error("Unable to load site configuration for server-side props.");
+  }
 
   if (checkMaintenanceMode(configData)) {
     return {

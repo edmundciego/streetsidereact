@@ -15,6 +15,7 @@ import fetchWithTimeoutRetry from "utils/fetchWithTimeoutRetry";
 import ProductDetailsSkeleton from "../../../src/components/common/skeletons/ProductDetailsSkeleton";
 import { getOrCreateServerSessionUuid } from "helper-functions/sessionUuid";
 import { loadServerConfig } from "utils/serverConfigLoader";
+import { setPrivateSsrCache } from "utils/ssrCache";
 import { appendServerTiming } from "utils/serverTiming";
 
 const ServiceDetails = dynamic(
@@ -82,6 +83,7 @@ export default Index;
 
 export const getServerSideProps = async (context) => {
   const { req, res, query } = context;
+  setPrivateSsrCache(res);
   const language = req.cookies.languageSetting || "en";
   const uuid = getOrCreateServerSessionUuid(req, res);
   const serviceId = query.id;
@@ -148,10 +150,6 @@ export const getServerSideProps = async (context) => {
     }
   }
 
-  res.setHeader(
-    "Cache-Control",
-    "public, s-maxage=60, stale-while-revalidate=300",
-  );
   appendServerTiming(res, "ssr-data", performance.now() - startedAt);
 
   return {

@@ -58,6 +58,7 @@ public/fallback-*.js
 # Local Laravel backend and Playwright workspace folders - do not push
 /base/
 /playwright/
+/playwrite/
 
 # Local AI agent tooling
 .agents/

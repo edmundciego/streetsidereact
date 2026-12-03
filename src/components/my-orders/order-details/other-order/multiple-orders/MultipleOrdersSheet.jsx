@@ -11,7 +11,6 @@ import {
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
-import { dmSans } from "theme/base-theme-options";
 import CancelOrderDialog from "./CancelOrderDialog";
 import OrderCard, { OrderListSection, TIME_FORMATS } from "./OrderCard";
 import useOrderActions from "./useOrderActions";
@@ -42,7 +41,7 @@ const MultipleOrdersSheet = ({
       sx={{ zIndex: theme.zIndex.modal + 10 }}
       PaperProps={{
         sx: {
-          fontFamily: dmSans.style.fontFamily,
+          fontFamily: "'DM Sans', sans-serif",
           boxShadow: `0px 16px 32px -8px ${alpha(theme.palette.neutral[900], 0.3)}`,
           ...(isSmall
             ? {

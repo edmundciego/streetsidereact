@@ -13,7 +13,7 @@ import { BannerCityIcon } from "components/home/module-wise-components/rental/Re
 import LeftCar from "/public/static/rental/left_car.png";
 import RightCar from "/public/static/rental/right_car.png";
 import { useEffect, useState } from "react";
-import Image from 'next/image'
+import Image, { getImageProps } from "next/image";
 
 
 const TopBanner = () => {
@@ -59,6 +59,18 @@ const TopBanner = () => {
         return null;
     }
   };
+  const backgroundImage = getBGImage();
+  const desktopMedia = `(min-width: ${theme.breakpoints.values.md}px)`;
+  const imageSizes = `${desktopMedia} 100vw, 0px`;
+  const preloadImageProps = backgroundImage
+    ? getImageProps({
+        src: backgroundImage,
+        width: 1917,
+        height: 270,
+        alt: "banner",
+        sizes: imageSizes,
+      }).props
+    : null;
   // if (!moduleType) return null;
 
   return (
@@ -102,7 +114,27 @@ const TopBanner = () => {
         </Box>
       ) : (
         <Box sx={{ position: "absolute", height: "100%", width: "100%", "img": { objectFit: "cover", width: "100%", height: "100%" } }}>
-          {getBGImage() && <Image width={1917} height={270} src={getBGImage()} alt="banner" priority={true} />}
+          {backgroundImage && (
+            <>
+              {/* The banner is hidden below md; keep its high-priority preload desktop-only. */}
+              <link
+                rel="preload"
+                as="image"
+                href={preloadImageProps.src}
+                imageSrcSet={preloadImageProps.srcSet}
+                imageSizes={preloadImageProps.sizes}
+                media={desktopMedia}
+              />
+              <Image
+                width={1917}
+                height={270}
+                src={backgroundImage}
+                sizes={imageSizes}
+                alt="banner"
+                loading="lazy"
+              />
+            </>
+          )}
         </Box>
       )}
     </CustomBoxFullWidth>

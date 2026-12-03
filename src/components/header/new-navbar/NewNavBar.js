@@ -739,6 +739,15 @@ const NewNavBar = ({ configData }) => {
     router.push({ pathname: "/home", query: { module: moduleIdentifier } });
   };
 
+  const prefetchModuleHome = (mod) => {
+    if (router.pathname === "/home") return;
+    const moduleIdentifier = getModuleIdentifier(mod);
+    if (!moduleIdentifier) return;
+    void router
+      .prefetch(`/home?module=${encodeURIComponent(moduleIdentifier)}`)
+      .catch(() => {});
+  };
+
   // Keep the active module tab visible (same approach as MobileNavBar)
   useEffect(() => {
     scrollActiveTabIntoView(moduleTabsRef.current);
@@ -779,7 +788,19 @@ const NewNavBar = ({ configData }) => {
                   key={mod.id}
                   active={isActive ? 1 : 0}
                   data-active={isActive}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => handleModuleChange(mod)}
+                  onMouseEnter={(event) => {
+                    if (event.buttons === 0) prefetchModuleHome(mod);
+                  }}
+                  onFocus={() => prefetchModuleHome(mod)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      handleModuleChange(mod);
+                    }
+                  }}
                 >
                   {mod.module_name}
                 </ModuleTab>

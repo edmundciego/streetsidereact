@@ -32,18 +32,41 @@ const FoodCategoryCard = (props) => {
     ? queryModule[0]
     : queryModule || getModuleId();
 
-  const handleClick = () => {
-    router.push({
+  const categoryTarget = {
       pathname: `/home/category/${slug || id}`,
       query: {
         id,
         ...(moduleValue ? { module: String(moduleValue) } : {}),
       },
-    });
+  };
+
+  const prefetchCategory = () => {
+    void router.prefetch(categoryTarget).catch(() => {});
+  };
+
+  const handleClick = () => {
+    void router.push(categoryTarget).catch(() => {});
   };
 
   return (
-    <Grid item sx={{ overflow: "hidden" }} onClick={handleClick}>
+    <Grid
+      item
+      sx={{ overflow: "hidden" }}
+      onClick={handleClick}
+      onPointerEnter={(event) => {
+        if (event.buttons === 0) prefetchCategory();
+      }}
+      onFocus={prefetchCategory}
+      onTouchStart={prefetchCategory}
+      role="link"
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          handleClick();
+        }
+      }}
+    >
       <FeatureImageBox justifyContent="center" alignItems="center" spacing={1}>
         <Box
           sx={{

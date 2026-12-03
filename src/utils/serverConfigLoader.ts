@@ -23,15 +23,17 @@ type LoadServerConfigOptions = {
 
 const CONFIG_TTL_MS = 30 * 1000;
 const CONFIG_STALE_TTL_MS = 60 * 60 * 1000;
+const MAX_CONFIG_CACHE_ENTRIES = 200;
 const configCache = new Map<string, ConfigCacheEntry>();
 const inFlightRequests = new Map<string, Promise<unknown>>();
 
 const getCacheKey = (
   baseUrl: string,
+  origin: string | undefined,
   language: string,
   moduleId?: string | number,
   zoneIds?: string,
-) => `${baseUrl}|${language}|${moduleId ?? ""}|${zoneIds ?? ""}`;
+) => `${baseUrl}|${origin ?? ""}|${language}|${moduleId ?? ""}|${zoneIds ?? ""}`;
 
 const fetchConfig = async (
   baseUrl: string,
@@ -68,6 +70,67 @@ const fetchConfig = async (
   return config;
 };
 
+const getCachedConfig = (key: string, now: number) => {
+  const cached = configCache.get(key);
+  if (!cached) return undefined;
+
+  // Keep recently used variations warm while preserving a hard memory bound.
+  configCache.delete(key);
+  if (cached.staleUntil <= now) return undefined;
+  configCache.set(key, cached);
+  return cached;
+};
+
+const saveCachedConfig = (key: string, entry: ConfigCacheEntry) => {
+  configCache.delete(key);
+  configCache.set(key, entry);
+
+  while (configCache.size > MAX_CONFIG_CACHE_ENTRIES) {
+    const oldestKey = configCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    configCache.delete(oldestKey);
+  }
+};
+
+const refreshConfig = (
+  cacheKey: string,
+  baseUrl: string,
+  language: string,
+  origin?: string,
+  moduleId?: string | number,
+  zoneIds?: string,
+  uuid?: string,
+) => {
+  const existingRequest = inFlightRequests.get(cacheKey);
+  if (existingRequest) return existingRequest;
+
+  const request = fetchConfig(
+    baseUrl,
+    language,
+    origin,
+    moduleId,
+    zoneIds,
+    uuid,
+  )
+    .then((config) => {
+      const savedAt = Date.now();
+      saveCachedConfig(cacheKey, {
+        data: config,
+        freshUntil: savedAt + CONFIG_TTL_MS,
+        staleUntil: savedAt + CONFIG_STALE_TTL_MS,
+      });
+      return config;
+    })
+    .finally(() => {
+      if (inFlightRequests.get(cacheKey) === request) {
+        inFlightRequests.delete(cacheKey);
+      }
+    });
+
+  inFlightRequests.set(cacheKey, request);
+  return request;
+};
+
 export const loadServerConfig = async ({
   language = "en",
   origin,
@@ -86,9 +149,9 @@ export const loadServerConfig = async ({
     };
   }
 
-  const cacheKey = getCacheKey(baseUrl, language, moduleId, zoneIds);
-  const cached = configCache.get(cacheKey);
+  const cacheKey = getCacheKey(baseUrl, origin, language, moduleId, zoneIds);
   const now = Date.now();
+  const cached = getCachedConfig(cacheKey, now);
 
   if (cached && cached.freshUntil > now) {
     return {
@@ -98,33 +161,35 @@ export const loadServerConfig = async ({
     };
   }
 
-  let request = inFlightRequests.get(cacheKey);
-  if (!request) {
-    request = fetchConfig(baseUrl, language, origin, moduleId, zoneIds, uuid);
-    inFlightRequests.set(cacheKey, request);
+  const request = refreshConfig(
+    cacheKey,
+    baseUrl,
+    language,
+    origin,
+    moduleId,
+    zoneIds,
+    uuid,
+  );
+
+  if (cached && cached.staleUntil > now) {
+    // A stale-but-usable config should not hold up SSR while its refresh runs.
+    // The shared request updates the cache on success and is reused by callers.
+    void request.catch(() => {});
+    return {
+      config: cached.data,
+      durationMs: performance.now() - startedAt,
+      source: "stale",
+    };
   }
 
   try {
     const config = await request;
-    const savedAt = Date.now();
-    configCache.set(cacheKey, {
-      data: config,
-      freshUntil: savedAt + CONFIG_TTL_MS,
-      staleUntil: savedAt + CONFIG_STALE_TTL_MS,
-    });
     return {
       config,
       durationMs: performance.now() - startedAt,
       source: "network",
     };
   } catch {
-    if (cached && cached.staleUntil > now) {
-      return {
-        config: cached.data,
-        durationMs: performance.now() - startedAt,
-        source: "stale",
-      };
-    }
     return {
       config: null,
       durationMs: performance.now() - startedAt,

@@ -1,4 +1,5 @@
 import { getPublicPageData } from "utils/publicPageCache";
+import fetchWithTimeoutRetry from "utils/fetchWithTimeoutRetry";
 export const fetchPageMetadata = async (
   pageName,
   id = null,
@@ -17,7 +18,9 @@ export const fetchPageMetadata = async (
     return await getPublicPageData(
       JSON.stringify([url, language, process.env.NEXT_CLIENT_HOST_URL]),
       async () => {
-        const metaRes = await fetch(url, {
+        const metaRes = await fetchWithTimeoutRetry(url, {
+          timeoutMs: 2500,
+          retries: 0,
           method: "GET",
           headers: {
             "X-software-id": 33571750,

@@ -6,7 +6,6 @@ import { capitalizeLabel } from "helper-functions/stringHelpers";
 import dayjs from "dayjs";
 import { useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
-import { dmSans } from "theme/base-theme-options";
 import { isCompleted } from "../multiple-orders/multipleOrders";
 
 const MODAL_WIDTH = "452px";
@@ -87,7 +86,7 @@ const CustomOrderScheduleModal = ({ open, onClose, items, isMock }) => {
           position: "relative",
           gap: "20px",
           p: { xs: "20px 16px 32px", md: "24px 24px 48px" },
-          fontFamily: dmSans.style.fontFamily,
+          fontFamily: "'DM Sans', sans-serif",
         }}
       >
         <IconButton

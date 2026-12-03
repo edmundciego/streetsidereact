@@ -16,6 +16,7 @@ import { getCurrentModuleType } from "helper-functions/getCurrentModuleType";
 import { saveModuleParam } from "utils/moduleParamManager";
 import { getOrCreateServerSessionUuid } from "helper-functions/sessionUuid";
 import { loadServerConfig } from "utils/serverConfigLoader";
+import { setPrivateSsrCache } from "utils/ssrCache";
 import { appendServerTiming } from "utils/serverTiming";
 
 const ProviderDetails = dynamic(
@@ -99,6 +100,7 @@ export default StorePage;
 export const getServerSideProps = async (context) => {
   const { id: storeId, distance } = context.query;
   const { req, res } = context;
+  setPrivateSsrCache(res);
   const language = req.cookies.languageSetting || "en";
   const uuid = getOrCreateServerSessionUuid(req, res);
 
@@ -170,10 +172,6 @@ export const getServerSideProps = async (context) => {
     };
   }
 
-  res.setHeader(
-    "Cache-Control",
-    "public, s-maxage=60, stale-while-revalidate=300",
-  );
   appendServerTiming(res, "ssr-data", performance.now() - startedAt);
   return {
     props: {

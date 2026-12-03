@@ -27,6 +27,14 @@ const excludeModuleRoutes = [
   "/store-registration",
 ];
 
+// Middleware redirects can depend on a selected-module or cart cookie. Keep
+// shared caches from serving one visitor's redirect to another visitor.
+const privateRedirect = (url) => {
+  const response = NextResponse.redirect(url);
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
+};
+
 export function middleware(request) {
   const { pathname, searchParams } = request.nextUrl;
 
@@ -45,15 +53,13 @@ export function middleware(request) {
   // If no module param in URL but we have one saved, and route is not excluded, add it
   if (!hasModuleParam && moduleFromCookie && !shouldSkipModule) {
     searchParams.set("module", moduleFromCookie);
-    const response = NextResponse.redirect(request.nextUrl);
-    return response;
+    return privateRedirect(request.nextUrl);
   }
 
   // Remove legacy module_id if module exists (keep only module)
   if (searchParams.has("module") && searchParams.has("module_id")) {
     searchParams.delete("module_id");
-    const response = NextResponse.redirect(request.nextUrl);
-    return response;
+    return privateRedirect(request.nextUrl);
   }
 
   // Convert old module_id to module
@@ -61,8 +67,7 @@ export function middleware(request) {
     const moduleId = searchParams.get("module_id");
     searchParams.delete("module_id");
     searchParams.set("module", moduleId);
-    const response = NextResponse.redirect(request.nextUrl);
-    return response;
+    return privateRedirect(request.nextUrl);
   }
 
   const isCheckoutRoute = checkoutRoutes.some(
@@ -74,7 +79,7 @@ export function middleware(request) {
     if (!zoneId) {
       const url = new URL("/home", request.url);
       url.searchParams.set("zone_required", "1");
-      return NextResponse.redirect(url);
+      return privateRedirect(url);
     }
   }
 
@@ -88,7 +93,7 @@ export function middleware(request) {
     // the cause of the "redirected the first time, ok the second time" bug.
     if (cartListValue === "0") {
       const url = new URL("/home", request.url);
-      return NextResponse.redirect(url);
+      return privateRedirect(url);
     }
   }
 

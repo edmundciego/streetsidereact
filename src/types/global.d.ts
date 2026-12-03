@@ -70,9 +70,16 @@ export interface LandingPageData {
 
 // Extend the theme interface if needed
 declare module '@mui/material/styles' {
+    interface PaletteColor {
+        [key: string]: string;
+    }
+
     interface Palette {
         whiteContainer: {
             main: string;
+        };
+        customColor: {
+            [key: string]: string;
         };
         neutral: {
             [key: number]: string;
@@ -83,6 +90,9 @@ declare module '@mui/material/styles' {
         whiteContainer?: {
             main: string;
         };
+        customColor?: {
+            [key: string]: string;
+        };
         neutral?: {
             [key: number]: string;
         };
@@ -90,5 +100,13 @@ declare module '@mui/material/styles' {
 
     interface TypeBackground {
         secondary: string;
+    }
+
+    interface TypeText {
+        muted: string;
+        custom: string;
+        customText1: string;
+        info: string;
+        link: string;
     }
 }

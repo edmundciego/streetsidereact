@@ -10,7 +10,6 @@ import {
 } from "@mui/material";
 import dayjs from "dayjs";
 import { useTranslation } from "react-i18next";
-import { dmSans } from "theme/base-theme-options";
 import MapComponent from "components/Map/location-view/MapComponent";
 import TrackOrderMap from "components/track-order/TrackOrderMap";
 import TrackOrderStep from "./TrackOrderStep";
@@ -51,7 +50,7 @@ const TrackOrderSheet = ({ open, onClose, steps, trackOrderData, booking }) => {
       sx={{ zIndex: theme.zIndex.modal + 10 }}
       PaperProps={{
         sx: {
-          fontFamily: dmSans.style.fontFamily,
+          fontFamily: "'DM Sans', sans-serif",
           ...(isSmall
             ? {
                 borderRadius: "16px 16px 0 0",
