@@ -16,6 +16,8 @@ import { SettingsConsumer, SettingsProvider } from "contexts/settings-context";
 import { PusherProvider } from "contexts/pusher-context";
 import { loadLanguage } from "../src/language/i18n";
 import { QueryClient, QueryClientProvider } from "react-query";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import nProgress from "nprogress";
 import Router from "next/router";
 import { persistStore } from "redux-persist";
@@ -188,6 +190,8 @@ function MyApp(props) {
           </ReduxProvider>
           {/* <ReactQueryDevtools initialIsOpen={false} position="bottom-right" /> */}
         </QueryClientProvider>
+        <Analytics />
+        <SpeedInsights />
       </CacheProvider>
     </div>
   );

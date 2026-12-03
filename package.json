@@ -34,6 +34,8 @@
     "@react-google-maps/api": "^2.17.1",
     "@reduxjs/toolkit": "^1.9.1",
     "@swc/helpers": "^0.5.21",
+    "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.1.1",
     "axios": "^1.2.1",
     "base-64": "^1.0.0",
     "caniuse-lite": "^1.0.30001503",
