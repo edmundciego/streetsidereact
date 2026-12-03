@@ -1,17 +1,12 @@
 const nextConfig = {
   reactStrictMode: true,
-  compress: true,
+  // Hide Next.js dev-mode indicator (bottom-left "N" badge)
+  devIndicators: {
+    buildActivity: false,
+    appIsrStatus: false,
+  },
   experimental: {
-    scrollRestoration: true,
     swcPlugins: [],
-    optimizePackageImports: [
-      "@mui/material",
-      "@mui/icons-material",
-      "@mui/system",
-      "@mui/lab",
-      "@emotion/react",
-      "@emotion/styled",
-    ],
   },
   compiler: {
     removeConsole: process.env.NODE_ENV === 'production' ? {
@@ -19,8 +14,6 @@ const nextConfig = {
     } : false,
   },
   images: {
-    formats: ['image/avif', 'image/webp'],
-    minimumCacheTTL: 86400, // 24h CDN cache for optimized images
     remotePatterns: [
       {
         protocol: 'http',
@@ -40,20 +33,3 @@ const nextConfig = {
 };
 
 module.exports = nextConfig;
-
-
-
-// /** @type {import('next').NextConfig} */
-// const nextConfig = {
-//   reactStrictMode: true,
-//   images: {
-//     domains: [
-//       "bjorn66.com",
-//       "6ammart-test.6amdev.xyz",
-//       "192.168.50.168",
-//       "6ammart-dev.6amdev.xyz",
-//     ], // Add the domain here
-//   },
-// };
-//
-// module.exports = nextConfig;

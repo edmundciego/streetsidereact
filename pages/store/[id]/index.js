@@ -1,4 +1,3 @@
-import { setPrivateSsrCache } from "utils/ssrCache";
 import React, { useEffect } from "react";
 import CssBaseline from "@mui/material/CssBaseline";
 import MainLayout from "../../../src/components/layout/MainLayout";
@@ -6,11 +5,15 @@ import { useDispatch } from "react-redux";
 import dynamic from "next/dynamic";
 import { setConfigData } from "redux/slices/configData";
 import { getApiContent } from "api-manage/getApiContent";
-import { config_api, store_details_api } from "api-manage/ApiRoutes";
+import { store_details_api } from "api-manage/ApiRoutes";
 import SEO from "../../../src/components/seo";
+import useScrollToTop from "api-manage/hooks/custom-hooks/useScrollToTop";
 import { checkMaintenanceMode } from "../../../src/utils/serverSidePropsHelper";
 import fetchWithTimeoutRetry from "../../../src/utils/fetchWithTimeoutRetry";
 import StoreDetailsSkeleton from "../../../src/components/common/skeletons/StoreDetailsSkeleton";
+import { getOrCreateServerSessionUuid } from "helper-functions/sessionUuid";
+import { loadServerConfig } from "utils/serverConfigLoader";
+import { appendServerTiming } from "utils/serverTiming";
 
 const StoreDetails = dynamic(
   () => import("../../../src/components/store-details"),
@@ -19,6 +22,7 @@ const StoreDetails = dynamic(
 
 const StorePage = ({ configData, storeDetails, distance }) => {
   const dispatch = useDispatch();
+  useScrollToTop();
 
   const metaTitle = `${storeDetails?.meta_title || storeDetails?.name} - ${
     configData?.business_name
@@ -76,59 +80,51 @@ const StorePage = ({ configData, storeDetails, distance }) => {
 export default StorePage;
 
 export const getServerSideProps = async (context) => {
-  setPrivateSsrCache(context.res);
   const {
     id: storeId,
     module,
     module_id: legacyModuleId,
-    lat,
-    lng,
     distance,
   } = context.query;
-  const { req } = context;
+  const { req, res } = context;
   const language = req.cookies.languageSetting || "en";
+  const uuid = getOrCreateServerSessionUuid(req, res);
 
   const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || "").replace(/\/+$/, "");
   const origin = process.env.NEXT_CLIENT_HOST_URL;
+  const startedAt = performance.now();
 
   const headersCommon = {
     "X-software-id": 33571750,
     "X-server": "server",
     origin,
     "X-localization": language,
+    uuid,
   };
 
   const moduleId = module || legacyModuleId;
 
-  console.time("Fetch Config + Store Details");
   const [configSettled, storeDetailsSettled] = await Promise.allSettled([
-    fetchWithTimeoutRetry(`${baseUrl}${config_api}`, {
-      method: "GET",
-      headers: { ...headersCommon, lat, lng },
+    loadServerConfig({
+      language,
+      origin,
+      moduleId: req.cookies?.selectedModuleId,
+      zoneIds: req.cookies?.zoneid,
+      uuid,
     }),
     fetchWithTimeoutRetry(`${baseUrl}${store_details_api}/${storeId}`, {
       method: "GET",
       headers: { ...headersCommon, moduleId },
     }),
   ]);
-  console.timeEnd("Fetch Config + Store Details");
 
-  // configData powers the header/layout/business info — it must always load, no graceful degrade.
   if (configSettled.status === "rejected") {
-    console.error("config network error:", configSettled.reason?.message);
-    return { notFound: true };
+    return { redirect: { destination: "/500", permanent: false } };
   }
-  const configRes = configSettled.value;
-  if (!configRes.ok) {
-    return { notFound: true };
-  }
-
-  let configData;
-  try {
-    configData = getApiContent(await configRes.json());
-  } catch (error) {
-    console.error("config parse error:", error.message);
-    return { notFound: true };
+  const { config: configData, durationMs: configDuration } = configSettled.value;
+  appendServerTiming(res, "config", configDuration);
+  if (!configData) {
+    return { redirect: { destination: "/500", permanent: false } };
   }
 
   // storeDetails can gracefully degrade to null on a pure network/timeout failure.
@@ -164,6 +160,11 @@ export const getServerSideProps = async (context) => {
     };
   }
 
+  res.setHeader(
+    "Cache-Control",
+    "public, s-maxage=60, stale-while-revalidate=300"
+  );
+  appendServerTiming(res, "ssr-data", performance.now() - startedAt);
 
   return {
     props: {

@@ -55,8 +55,9 @@ public/workbox-*.js.map
 public/fallback-*.js
 .env*
 
-# Laravel backend (served from a separate location) - do not push to this repo
-base/
+# Local Laravel backend and Playwright workspace folders - do not push
+/base/
+/playwright/
 
 # Local AI agent tooling
 .agents/
@@ -76,4 +77,3 @@ CLAUDE.md
 /test-results/
 /playwright-report/
 /blob-report/
-/playwright/.cache/

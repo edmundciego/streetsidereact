@@ -1,14 +1,10 @@
 import { NextResponse } from "next/server";
-import { PRIVATE_CACHE_CONTROL } from "./src/utils/ssrCache";
-
-const privateRedirect = (url) => {
-  const response = NextResponse.redirect(url);
-  response.headers.set("Cache-Control", PRIVATE_CACHE_CONTROL);
-  return response;
-};
 
 // Define the protected routes
 const protectedRoutes = ["/rental/cart"];
+
+// Checkout routes that require a zone id to be set before they can be used
+const checkoutRoutes = ["/checkout", "/service/checkout", "/rental/checkout"];
 
 // Routes where module parameter should NOT be added automatically
 const excludeModuleRoutes = [
@@ -49,13 +45,15 @@ export function middleware(request) {
   // If no module param in URL but we have one saved, and route is not excluded, add it
   if (!hasModuleParam && moduleFromCookie && !shouldSkipModule) {
     searchParams.set("module", moduleFromCookie);
-    return privateRedirect(request.nextUrl);
+    const response = NextResponse.redirect(request.nextUrl);
+    return response;
   }
 
   // Remove legacy module_id if module exists (keep only module)
   if (searchParams.has("module") && searchParams.has("module_id")) {
     searchParams.delete("module_id");
-    return privateRedirect(request.nextUrl);
+    const response = NextResponse.redirect(request.nextUrl);
+    return response;
   }
 
   // Convert old module_id to module
@@ -63,7 +61,21 @@ export function middleware(request) {
     const moduleId = searchParams.get("module_id");
     searchParams.delete("module_id");
     searchParams.set("module", moduleId);
-    return privateRedirect(request.nextUrl);
+    const response = NextResponse.redirect(request.nextUrl);
+    return response;
+  }
+
+  const isCheckoutRoute = checkoutRoutes.some(
+    (route) => pathname === route || pathname.startsWith(route + "/")
+  );
+
+  if (isCheckoutRoute) {
+    const zoneId = request.cookies.get("zoneid")?.value;
+    if (!zoneId) {
+      const url = new URL("/home", request.url);
+      url.searchParams.set("zone_required", "1");
+      return NextResponse.redirect(url);
+    }
   }
 
   if (protectedRoutes.includes(pathname)) {
@@ -76,7 +88,7 @@ export function middleware(request) {
     // the cause of the "redirected the first time, ok the second time" bug.
     if (cartListValue === "0") {
       const url = new URL("/home", request.url);
-      return privateRedirect(url);
+      return NextResponse.redirect(url);
     }
   }
 
@@ -87,6 +99,6 @@ export function middleware(request) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|.*\\.sw\\.js|firebase-messaging-sw\\.js|workbox-.*\\.js|.*\\.(?:png|jpg|jpeg|gif|svg|ico|webp|woff|woff2|ttf|otf|eot|mp4|webm|mp3|wav|pdf|zip)).*)",
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.sw\\.js|firebase-messaging-sw\\.js|workbox-.*\\.js|.*\\.(?:png|jpg|jpeg|gif|svg|ico|webp|woff|woff2|ttf|otf|eot|mp4|webm|mp3|wav|pdf|zip)).*)",
   ],
 };

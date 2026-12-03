@@ -1,4 +1,3 @@
-import { getApiContent } from "../src/api-manage/getApiContent";
 import { LandingLayout } from "components/layout/LandingLayout";
 import LandingPage from "../src/components/landing-page";
 import CssBaseline from "@mui/material/CssBaseline";
@@ -8,31 +7,38 @@ import { setConfigData, setLandingPageData } from "redux/slices/configData";
 import Router from "next/router";
 import SEO from "../src/components/seo";
 import useGetLandingPage from "../src/api-manage/hooks/react-query/useGetLandingPage";
-import { useGetConfigData } from "../src/api-manage/hooks/useGetConfigData";
 import { RTL } from "components/rtl";
 import { checkMaintenanceMode } from "../src/utils/serverSidePropsHelper";
-import { setPrivateSsrCache } from "utils/ssrCache";
-import { appendServerTiming } from "../src/utils/serverTiming.cjs";
+import { getApiContent } from "../src/api-manage/getApiContent";
+import fetchWithTimeoutRetry from "../src/utils/fetchWithTimeoutRetry";
+import { loadServerConfig } from "../src/utils/serverConfigLoader";
+import { appendServerTiming } from "../src/utils/serverTiming";
+import { getOrCreateServerSessionUuid } from "helper-functions/sessionUuid";
 
 const Root = (props) => {
   const { configData, landingPageData } = props;
-  // SSR already fetched both documents in getServerSideProps — seed the
-  // queries instead of refetching the same payloads on mount (config is
-  // cached forever server-side; landing page is the uncached fan-out).
-  const { data } = useGetLandingPage({ initialData: landingPageData });
+  const { data } = useGetLandingPage();
+  const displayLandingPageData = data ?? landingPageData;
   const dispatch = useDispatch();
-  const { data: dataConfig } = useGetConfigData({ initialData: configData });
+  // getServerSideProps already fetched /api/v1/config and handed it to us as
+  // `configData`. Refetching it client-side duplicated a 169-key payload on
+  // every landing page load for data we already had, so seed redux from the
+  // SSR props instead.
   useEffect(() => {
     dispatch(setLandingPageData(data));
-    if (dataConfig) {
-      if (dataConfig.length === 0) {
+    if (configData) {
+      if (Array.isArray(configData) && configData.length === 0) {
         Router.push("/404");
       } else {
-        dispatch(setConfigData(dataConfig));
+        dispatch(setConfigData(configData));
       }
     }
-  }, [dataConfig, data]);
+  }, [configData, data, dispatch]);
   let lanDirection = undefined;
+
+  if (typeof window !== "undefined") {
+    lanDirection = JSON.parse(localStorage.getItem("settings"));
+  }
 
   return (
     <>
@@ -47,9 +53,9 @@ const Root = (props) => {
           landingPageData?.meta_description || configData?.meta_description
         }
       />
-      {data && (
-        <LandingLayout configData={dataConfig} landingPageData={data}>
-          <LandingPage configData={dataConfig} landingPageData={data} />
+      {displayLandingPageData && (
+        <LandingLayout configData={configData} landingPageData={displayLandingPageData}>
+          <LandingPage configData={configData} landingPageData={displayLandingPageData} />
         </LandingLayout>
       )}
     </>
@@ -58,66 +64,81 @@ const Root = (props) => {
 export default Root;
 export const getServerSideProps = async (context) => {
   const { req, res } = context;
-  setPrivateSsrCache(res);
   const language = req.cookies.languageSetting;
+  const uuid = getOrCreateServerSessionUuid(req, res);
+  const startedAt = performance.now();
+  const landingStartedAt = performance.now();
+  const landingRequest = fetchWithTimeoutRetry(
+    `${(process.env.NEXT_PUBLIC_BASE_URL || "").replace(/\/+$/, "")}/api/v1/react-landing-page`,
+    {
+      method: "GET",
+      timeoutMs: 3500,
+      retries: 0,
+      headers: {
+        "X-software-id": 33571750,
+        "X-server": "server",
+        "X-localization": language,
+        origin: process.env.NEXT_CLIENT_HOST_URL,
+        uuid,
+      },
+    },
+  )
+    .then((response) => ({
+      response,
+      durationMs: performance.now() - landingStartedAt,
+    }))
+    .catch(() => null);
 
-  const configHeaders = {
-    "X-software-id": 33571750,
-    "X-server": "server",
-    "X-localization": language,
-    origin: process.env.NEXT_CLIENT_HOST_URL,
-  };
-  const landingHeaders = {
-    "X-software-id": 33571750,
-    "X-server": "server",
-    "X-localization": language,
-    origin: process.env.NEXT_CLIENT_HOST_URL,
-  };
-
-  const metrics = {};
-  const start = Date.now();
-  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || "").replace(/\/+$/, "");
-  const landingAbort = new AbortController();
-  const fetchContent = async (path, headers, metric, signal) => {
-    const started = Date.now();
-    try {
-      const response = await fetch(`${baseUrl}${path}`, { method: "GET", headers, signal });
-      const responseReceived = Date.now();
-      metrics[`${metric}_fetch`] = responseReceived - started;
-      try {
-        return getApiContent(await response.json());
-      } finally {
-        metrics[`${metric}_body`] = Date.now() - responseReceived;
-      }
-    } finally {
-      if (metrics[`${metric}_fetch`] === undefined) {
-        metrics[`${metric}_fetch`] = Date.now() - started;
-      }
-    }
-  };
-
-  // Begin both requests and parse their bodies concurrently. Wrap the landing
-  // promise immediately so an early rejection is handled even during a redirect.
-  const configPromise = fetchContent("/api/v1/config", configHeaders, "config");
-  const landingPromise = fetchContent(
-    "/api/v1/react-landing-page", landingHeaders, "landing", landingAbort.signal,
-  ).then((value) => ({ value }), (error) => ({ error }));
-
-  try {
-    const config = await configPromise;
-    if (checkMaintenanceMode(config)) {
-      landingAbort.abort();
-      return { redirect: { destination: "/maintainance", permanent: false } };
-    }
-
-    const landing = await landingPromise;
-    if ("error" in landing) throw landing.error;
-    return { props: { configData: config, landingPageData: landing.value ?? null } };
-  } catch (error) {
-    landingAbort.abort();
-    throw error;
-  } finally {
-    metrics.landing_ssr = Date.now() - start;
-    appendServerTiming(res, metrics);
+  const [configResult, landingPageSettled] = await Promise.all([
+    loadServerConfig({
+      language,
+      origin: process.env.NEXT_CLIENT_HOST_URL,
+      moduleId: req.cookies?.selectedModuleId,
+      zoneIds: req.cookies?.zoneid,
+      uuid,
+    }),
+    landingRequest,
+  ]);
+  const config = configResult.config;
+  appendServerTiming(res, "config", configResult.durationMs);
+  if (landingPageSettled) {
+    appendServerTiming(res, "landing", landingPageSettled.durationMs);
   }
+  if (!config) {
+    return {
+      redirect: { destination: "/500", permanent: false },
+    };
+  }
+
+  if (checkMaintenanceMode(config)) {
+    return {
+      redirect: {
+        destination: "/maintainance",
+        permanent: false,
+      },
+    };
+  }
+
+  let landingPageData = null;
+  if (landingPageSettled?.response.ok) {
+    try {
+      landingPageData =
+        getApiContent(await landingPageSettled.response.json()) ?? null;
+    } catch {
+      landingPageData = null;
+    }
+  }
+  appendServerTiming(res, "ssr-data", performance.now() - startedAt);
+  // Set cache control headers for 1 hour (3600 seconds)
+  res.setHeader(
+    "Cache-Control",
+    "public, s-maxage=3600, stale-while-revalidate",
+  );
+
+  return {
+    props: {
+      configData: config,
+      landingPageData: landingPageData,
+    },
+  };
 };

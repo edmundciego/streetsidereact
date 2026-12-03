@@ -111,6 +111,12 @@ const useScrollDirection = ({
   return { direction, isCollapsed, isPastThreshold };
 };
 
+export const scrollPageToTop = () => {
+  if (typeof window !== "undefined") {
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }
+};
+
 /**
  * CSS-driven variant: toggles `className` on <html> instead of touching any
  * React state, so scrolling and collapsing cause ZERO React renders. Style

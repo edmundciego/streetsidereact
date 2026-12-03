@@ -35,6 +35,7 @@ export const new_arrival_stores_api = "/api/v1/stores/latest";
 export const filtered_stores_api = "/api/v1/stores/get-stores";
 export const top_rated_stores = "/api/v1/stores/top-rated";
 export const store_details_api = "/api/v1/stores/details";
+export const vendor_stores_api = "/api/v1/stores/vendor-stores";
 export const signUp_api = "/api/v1/auth/sign-up";
 export const signIn_api = "/api/v1/auth/login";
 export const guest_checkout = "api/v1/auth/guest/request";

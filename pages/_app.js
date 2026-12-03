@@ -1,46 +1,60 @@
 import "../src/styles/globals.css";
 import "../src/styles/nprogress.css";
-import "../src/styles/fonts.css";
-import "../src/styles/uicons.css";
+import "../src/styles/flaticon-subset.css";
 import { CacheProvider } from "@emotion/react";
 import { Provider as ReduxProvider } from "react-redux";
 import createEmotionCache from "../src/utils/create-emotion-cache";
 import { store } from "redux/store";
-import { setConfigData } from "redux/slices/configData";
 import { ThemeProvider } from "@mui/material/styles";
 import { createTheme } from "theme";
 
 import CssBaseline from "@mui/material/CssBaseline";
 import { RTL } from "components/rtl";
 import { Toaster } from "react-hot-toast";
+import { getServerSideProps } from "./index";
 import { SettingsConsumer, SettingsProvider } from "contexts/settings-context";
-import "../src/language/i18n";
+import { PusherProvider } from "contexts/pusher-context";
+import { loadLanguage } from "../src/language/i18n";
 import { QueryClient, QueryClientProvider } from "react-query";
+import { ReactQueryDevtools } from "react-query/devtools";
 import nProgress from "nprogress";
 import Router from "next/router";
-import useHistoryScrollRestoration from "../src/api-manage/hooks/custom-hooks/useHistoryScrollRestoration";
 import { persistStore } from "redux-persist";
-import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import useScrollToTop from "../src/api-manage/hooks/custom-hooks/useScrollToTop";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import { LOCATION_CHANGED_EVENT } from "../src/utils/locationChange";
 import ModuleChecker from "../src/components/module-select/ModuleChecker";
 import ProSubscriptionExpiredModal from "../src/components/pro-plan/ProSubscriptionExpiredModal";
-import PwaServiceWorker from "../src/components/PwaServiceWorker";
 import App from "next/app";
-import { setPrivateSsrCache } from "utils/ssrCache";
+import { setZoneId } from "../src/utils/zoneIdStorage";
+import {
+  finishNavigationTiming,
+  startNavigationTiming,
+} from "../src/utils/navigationTiming";
+
+
+Router.events.on("routeChangeStart", nProgress.start);
+Router.events.on("routeChangeError", nProgress.done);
+Router.events.on("routeChangeComplete", nProgress.done);
 
 export const currentVersion = process.env.NEXT_PUBLIC_SITE_VERSION;
 const clientSideEmotionCache = createEmotionCache();
-const createQueryClient = () =>
-  new QueryClient({
-    defaultOptions: {
-      queries: {
-        cacheTime: 1000 * 60 * 5, // 5 minutes
-        staleTime: 1000 * 60 * 2, // 2 minutes
-        refetchOnWindowFocus: false, // avoid refetch storm on tab focus
-        refetchOnReconnect: false,
-        retry: 1, // fail fast on flaky mobile networks
-      },
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      cacheTime: 1000 * 60 * 5, // 5 minutes
+      staleTime: 1000 * 60 * 2, // 2 minutes
+      // react-query v3 refetches every active query whenever the tab regains
+      // focus. On the home page that is ~20 requests each time the user
+      // alt-tabs back, for catalogue data that changes far more slowly than
+      // the 2 minute staleTime above.
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      retry: 1,
     },
-  });
+  },
+});
 
 function MyApp(props) {
   const {
@@ -48,37 +62,52 @@ function MyApp(props) {
     emotionCache = clientSideEmotionCache,
     pageProps,
     initialSettings,
+    initialLanguage,
   } = props;
   const getLayout = Component.getLayout ?? ((page) => page);
-  // A request-scoped server client prevents SSR data from leaking between
-  // visitors; the same instance persists across client-side navigation.
-  const [queryClient] = useState(createQueryClient);
-  useHistoryScrollRestoration();
-  // Initialise redux-persist once for the app lifetime, not on every render.
-  useState(() => persistStore(store));
+  const { t } = useTranslation();
 
-  // Every SSR entry point supplies config, including direct visits to policy
-  // pages. Hydrate shared consumers before users open login or location UI.
+  // Bumped whenever the delivery location changes (see utils/locationChange).
+  // Keying the layout + page on it remounts them, so every component re-reads
+  // the new location from localStorage and refetches - no full page reload.
+  const [locationVersion, setLocationVersion] = useState(0);
+  const handleLocationChanged = useCallback(() => {
+    queryClient.cancelQueries();
+    queryClient.clear();
+    setLocationVersion((v) => v + 1);
+  }, []);
   useEffect(() => {
-    if (pageProps?.configData) {
-      queryClient.setQueryData("getConfig", pageProps.configData);
-      store.dispatch(setConfigData(pageProps.configData));
-    }
-  }, [pageProps?.configData, queryClient]);
+    window.addEventListener(LOCATION_CHANGED_EVENT, handleLocationChanged);
+    return () =>
+      window.removeEventListener(LOCATION_CHANGED_EVENT, handleLocationChanged);
+  }, [handleLocationChanged]);
+  useEffect(() => {
+    const handleStart = (url) => {
+      nProgress.start();
+      startNavigationTiming(url);
+    };
+    const handleError = (_error, url) => {
+      nProgress.done();
+      finishNavigationTiming(url, "error", Router.pathname);
+    };
+    const handleComplete = (url) => {
+      nProgress.done();
+      finishNavigationTiming(url, "complete", Router.pathname);
+    };
 
-  // NProgress route listeners (with cleanup to avoid duplicate handlers)
-  useEffect(() => {
-    const handleStart = () => nProgress.start();
-    const handleDone = () => nProgress.done();
     Router.events.on("routeChangeStart", handleStart);
-    Router.events.on("routeChangeError", handleDone);
-    Router.events.on("routeChangeComplete", handleDone);
+    Router.events.on("routeChangeError", handleError);
+    Router.events.on("routeChangeComplete", handleComplete);
+
     return () => {
       Router.events.off("routeChangeStart", handleStart);
-      Router.events.off("routeChangeError", handleDone);
-      Router.events.off("routeChangeComplete", handleDone);
+      Router.events.off("routeChangeError", handleError);
+      Router.events.off("routeChangeComplete", handleComplete);
     };
   }, []);
+
+  // Persist store
+  let persistor = persistStore(store);
 
   // Version check
   useEffect(() => {
@@ -95,59 +124,92 @@ function MyApp(props) {
     }
   }, []);
 
+  useEffect(() => {
+    if (initialLanguage && initialLanguage !== "en") {
+      loadLanguage(initialLanguage);
+    }
+  }, [initialLanguage]);
+
+  // One-time migration: existing sessions already have zoneid in localStorage
+  // from before the zoneid cookie mirror existed (needed so getServerSideProps
+  // can read it). Back-fill the cookie without requiring any new user action.
+  useEffect(() => {
+    const existingZoneId = localStorage.getItem("zoneid");
+    const hasZoneIdCookie = document.cookie
+      .split("; ")
+      .some((row) => row.startsWith("zoneid="));
+    if (existingZoneId && !hasZoneIdCookie) {
+      setZoneId(existingZoneId);
+    }
+  }, []);
+
   return (
-    <>
+    <div
+      style={{ fontFamily: "'DM Sans', 'Rubik', sans-serif" }}
+    >
+      {useScrollToTop()}
       <CacheProvider value={emotionCache}>
         <QueryClientProvider client={queryClient}>
           <ReduxProvider store={store}>
-            <SettingsProvider initialSettings={initialSettings}>
-              <SettingsConsumer>
-                {(value) => (
-                  <ThemeProvider
-                    theme={createTheme({
-                      direction: value?.settings?.direction,
-                      responsiveFontSizes: value?.settings?.responsiveFontSizes,
-                      mode: value?.settings?.theme,
-                    })}
-                  >
-                    <RTL direction={value?.settings?.direction}>
-                      <CssBaseline />
-                      <Toaster
-                        position="top-center"
-                        containerStyle={{ zIndex: 99999 }}
-                      />
-                      <PwaServiceWorker />
-                      <ModuleChecker />
-                      <ProSubscriptionExpiredModal />
-                      {getLayout(<Component {...pageProps} />)}
-                    </RTL>
-                  </ThemeProvider>
-                )}
-              </SettingsConsumer>
-            </SettingsProvider>
+            <PusherProvider>
+              <SettingsProvider initialSettings={initialSettings}>
+                <SettingsConsumer>
+                  {(value) => (
+                    <ThemeProvider
+                      theme={createTheme({
+                        direction: value?.settings?.direction,
+                        responsiveFontSizes: value?.settings?.responsiveFontSizes,
+                        mode: value?.settings?.theme,
+                      })}
+                    >
+                      <RTL direction={value?.settings?.direction}>
+                        <CssBaseline />
+                        <Toaster position="top-center" containerStyle={{ zIndex: 99999 }} />
+                        <Fragment key={locationVersion}>
+                          <ModuleChecker />
+                          <ProSubscriptionExpiredModal />
+                          {getLayout(<Component {...pageProps} />)}
+                        </Fragment>
+                      </RTL>
+                    </ThemeProvider>
+                  )}
+                </SettingsConsumer>
+              </SettingsProvider>
+            </PusherProvider>
           </ReduxProvider>
           {/* <ReactQueryDevtools initialIsOpen={false} position="bottom-right" /> */}
         </QueryClientProvider>
       </CacheProvider>
-    </>
+    </div>
   );
 }
 
 export default MyApp;
+export { getServerSideProps };
+
 const getThemeFromCookieHeader = (cookieHeader = "") => {
   const match = cookieHeader.match(/(?:^|;\s*)themeMode=(dark|light)(?:;|$)/);
   return match?.[1] || null;
 };
 
+const getLanguageFromCookieHeader = (cookieHeader = "") => {
+  const match = cookieHeader.match(/(?:^|;\s*)languageSetting=([^;]+)/);
+  return match?.[1] ? decodeURIComponent(match[1]) : null;
+};
+
 MyApp.getInitialProps = async (appContext) => {
-  // The document incorporates cookie-selected settings on every page.
-  setPrivateSsrCache(appContext?.ctx?.res);
   const appProps = await App.getInitialProps(appContext);
   const cookieSource =
     appContext?.ctx?.req?.headers?.cookie ||
     (typeof document !== "undefined" ? document.cookie : "");
 
   const cookieTheme = getThemeFromCookieHeader(cookieSource);
+
+  const cookieLanguage = getLanguageFromCookieHeader(cookieSource);
+  const configDefaultLanguage = appProps?.pageProps?.configData?.sys_language?.find(
+    (lang) => lang?.default,
+  )?.key;
+  const initialLanguage = cookieLanguage || configDefaultLanguage || "en";
 
   return {
     ...appProps,
@@ -156,5 +218,6 @@ MyApp.getInitialProps = async (appContext) => {
       responsiveFontSizes: true,
       theme: cookieTheme === "dark" ? "dark" : "light",
     },
+    initialLanguage,
   };
 };

@@ -49,4 +49,9 @@ i18n
     },
   });
 
+export const loadLanguage = (language = "en") => {
+  const nextLanguage = languageLoaders[language] ? language : "en";
+  return i18n.changeLanguage(nextLanguage);
+};
+
 export default i18n;

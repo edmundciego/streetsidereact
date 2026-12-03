@@ -16,6 +16,7 @@ import MainLayout from "../../src/components/layout/MainLayout";
 import AuthGuard from "../../src/components/route-guard/AuthGuard";
 import SEO from "../../src/components/seo";
 import { getImageUrl } from "utils/CustomFunctions";
+import useScrollToTop from "api-manage/hooks/custom-hooks/useScrollToTop";
 import { setConfigData } from "redux/slices/configData";
 import { useGetConfigData } from "../../src/api-manage/hooks/useGetConfigData";
 import useGetDistance from "../../src/api-manage/hooks/react-query/google-api/useGetDistance";
@@ -67,12 +68,49 @@ const CheckoutMobileHeader = () => {
 };
 
 const CheckOutPage = () => {
+  useScrollToTop();
   const dispatch = useDispatch();
   const { landingPageData, configData } = useSelector(
     (state) => state.configData
   );
   const router = useRouter();
-  const { page, store_id, id, incomplete_payment } = router.query;
+  const {
+    page,
+    store_id,
+    id,
+    incomplete_payment,
+    slug,
+    all_store,
+    offer_id,
+    prescription_request_id,
+    pharmacy_confirm_checkout,
+  } = router.query;
+
+  // Prescription checkout has 3 valid entry shapes, gated by query params so a
+  // hand-edited URL can't slip past into a half-initialized checkout:
+  //  1. any-store: ?page=prescription&all_store=true (no store chosen yet)
+  //  2. store-specific: ?page=prescription&store_id=X (opened from a store page)
+  //  3. confirm-from-request: ?page=prescription&store_id=X&offer_id=<offer id>
+  //     &prescription_request_id=<request id>&pharmacy_confirm_checkout=true
+  //     (reserved for the profile prescription-request-details flow)
+  const isAnyStorePrescription = page === "prescription" && all_store === "true";
+  const isConfirmRequestPrescription =
+    page === "prescription" &&
+    pharmacy_confirm_checkout === "true" &&
+    !!store_id &&
+    !!offer_id &&
+    !!prescription_request_id;
+  const isStorePrescription =
+    page === "prescription" && !!store_id && pharmacy_confirm_checkout !== "true";
+  const isValidPrescriptionCheckout =
+    isAnyStorePrescription || isStorePrescription || isConfirmRequestPrescription;
+
+  useEffect(() => {
+    if (!router.isReady) return;
+    if (page === "prescription" && !isValidPrescriptionCheckout) {
+      router.replace("/home");
+    }
+  }, [router.isReady, page, isValidPrescriptionCheckout]);
   const {
     cartList: aliasCartList,
     campaignItemList,
@@ -95,7 +133,7 @@ const CheckOutPage = () => {
         return String(itemStoreId) === String(store_id);
       })
     : moduleCartList;
-  const { data: dataConfig, refetch: configRefetch } = useGetConfigData();
+  const { data: dataConfig } = useGetConfigData();
 
   // Parcel pricing hangs off sender->receiver distance, and everything after it
   // (vehicle extra charge, then tax) queues behind it. Starting it here rather
@@ -120,11 +158,6 @@ const CheckOutPage = () => {
     receiverLocations?.lng,
     distanceRefetch,
   ]);
-  useEffect(() => {
-    if (!configData) {
-      configRefetch();
-    }
-  }, [configData]);
   useEffect(() => {
     if (dataConfig) {
       dispatch(setConfigData(dataConfig));
@@ -154,9 +187,14 @@ const CheckOutPage = () => {
                 distanceData={distanceData}
               />
             )}
-            {page === "prescription" && (
+            {page === "prescription" && isValidPrescriptionCheckout && (
               <PrescriptionCheckout
                 storeId={store_id}
+                storeSlug={slug}
+                allStore={isAnyStorePrescription}
+                confirmRequest={isConfirmRequestPrescription}
+                offerId={offer_id}
+                requestId={prescription_request_id}
                 configData={configData}
                 page={page}
               />

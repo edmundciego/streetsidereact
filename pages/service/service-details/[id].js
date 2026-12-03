@@ -1,4 +1,3 @@
-import { setPrivateSsrCache } from "utils/ssrCache";
 import CssBaseline from "@mui/material/CssBaseline";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo } from "react";
@@ -14,6 +13,9 @@ import {
 } from "components/home/module-wise-components/service/service-api-manage/ApiRoutes";
 import fetchWithTimeoutRetry from "utils/fetchWithTimeoutRetry";
 import ProductDetailsSkeleton from "../../../src/components/common/skeletons/ProductDetailsSkeleton";
+import { getOrCreateServerSessionUuid } from "helper-functions/sessionUuid";
+import { loadServerConfig } from "utils/serverConfigLoader";
+import { appendServerTiming } from "utils/serverTiming";
 
 const ServiceDetails = dynamic(
   () =>
@@ -42,6 +44,10 @@ const Index = ({ configData, serviceDetailsData }) => {
         false,
     };
   }, [serviceDetailsData]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
 
   useEffect(() => {
     if (configData) {
@@ -75,11 +81,12 @@ const Index = ({ configData, serviceDetailsData }) => {
 export default Index;
 
 export const getServerSideProps = async (context) => {
-  setPrivateSsrCache(context.res);
-  const { req, query } = context;
+  const { req, res, query } = context;
   const language = req.cookies.languageSetting || "en";
+  const uuid = getOrCreateServerSessionUuid(req, res);
   const serviceId = query.id;
-  const moduleId = req.cookies?.selectedModuleId;
+  const moduleId = req.cookies?.selectedModuleId || query.module;
+  const zoneid = req.cookies?.zoneid;
   const isCampaign = query.campaign === "1";
   const serviceDetailsUrl = isCampaign
     ? `${service_campaign_details_api}/${serviceId}`
@@ -87,44 +94,35 @@ export const getServerSideProps = async (context) => {
 
   const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || "").replace(/\/+$/, "");
   const origin = process.env.NEXT_CLIENT_HOST_URL;
+  const startedAt = performance.now();
 
-  console.time("Fetch Config + Service Details");
   const [configSettled, serviceDetailsSettled] = await Promise.allSettled([
-    fetchWithTimeoutRetry(`${baseUrl}/api/v1/config`, {
-      method: "GET",
-      headers: {
-        "X-software-id": 33571750,
-        "X-server": "server",
-        origin,
-        "X-localization": language,
-      },
+    loadServerConfig({
+      language,
+      origin,
+      moduleId,
+      zoneIds: req.cookies?.zoneid,
+      uuid,
     }),
     fetchWithTimeoutRetry(`${baseUrl}${serviceDetailsUrl}`, {
       method: "GET",
       headers: {
         moduleId: moduleId,
+        ...(zoneid ? { zoneid } : {}),
         "X-localization": language,
+        uuid,
       },
     }),
   ]);
   console.timeEnd("Fetch Config + Service Details");
 
-  // configData powers the header/layout/business info — it must always load, no graceful degrade.
   if (configSettled.status === "rejected") {
-    console.error("config network error:", configSettled.reason?.message);
-    return { notFound: true };
+    return { redirect: { destination: "/500", permanent: false } };
   }
-  const configRes = configSettled.value;
-  if (!configRes.ok) {
-    return { notFound: true };
-  }
-
-  let configData;
-  try {
-    configData = getApiContent(await configRes.json());
-  } catch (error) {
-    console.error("config parse error:", error.message);
-    return { notFound: true };
+  const { config: configData, durationMs: configDuration } = configSettled.value;
+  appendServerTiming(res, "config", configDuration);
+  if (!configData) {
+    return { redirect: { destination: "/500", permanent: false } };
   }
 
   // serviceDetailsData can gracefully degrade to null on a pure network/timeout failure.
@@ -150,6 +148,11 @@ export const getServerSideProps = async (context) => {
     }
   }
 
+  res.setHeader(
+    "Cache-Control",
+    "public, s-maxage=60, stale-while-revalidate=300",
+  );
+  appendServerTiming(res, "ssr-data", performance.now() - startedAt);
 
   return {
     props: {
