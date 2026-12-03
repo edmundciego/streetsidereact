@@ -21,7 +21,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { CustomBoxFullWidth } from "styled-components/CustomStyles.style";
 import { setWishList } from "redux/slices/wishList";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 
 // react-slick breakpoint:X meant "apply for width <= X" (descending); these
 // Swiper breakpoints mean "apply for width >= X" (ascending) - shifted by +1.
@@ -279,8 +279,21 @@ const RentalWishListLayout = ({ configData }) => {
     if (token) refetch();
   }, [token]);
 
-  const allVehicles = wishlistData?.vehicles || [];
-  const allProviders = wishlistData?.providers || [];
+  // The hearts update the redux list only; the fetched list is a snapshot.
+  // Cards whose heart was removed here drop out of it at once (QA row 74).
+  const reduxWishList = useSelector((state) => state?.wishList?.wishLists);
+  const stillWishlisted = (items, current) =>
+    Array.isArray(current)
+      ? items.filter((item) => current.some((entry) => entry?.id === item?.id))
+      : items;
+  const allVehicles = stillWishlisted(
+    wishlistData?.vehicles || [],
+    reduxWishList?.vehicles
+  );
+  const allProviders = stillWishlisted(
+    wishlistData?.providers || [],
+    reduxWishList?.providers
+  );
 
   const vehiclesLabel = t("Vehicles");
   const providersLabel = t("Providers");

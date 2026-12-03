@@ -20,6 +20,7 @@ import CartPageCartContentCard from "components/home/module-wise-components/rent
 import { FormatedDateWithTime } from "utils/CustomFunctions";
 import BorderColorOutlinedIcon from "@mui/icons-material/BorderColorOutlined";
 import { useRouter } from "next/router";
+import useScrollToTop from "api-manage/hooks/custom-hooks/useScrollToTop";
 import TripVehicleList from "components/home/module-wise-components/rental/components/rental-cart/TripVehicleList";
 import dynamic from "next/dynamic";
 import {
@@ -36,6 +37,7 @@ import { getAmountWithSign } from "helper-functions/CardHelpers";
 import { getToken } from "helper-functions/getToken";
 import { toast } from "react-hot-toast";
 import { useGetProviderDetails } from "components/home/module-wise-components/rental/rental-api-manage/hooks/react-query/provider/useGetProviderDetails";
+import { providerAllowsSchedule } from "components/home/module-wise-components/rental/components/utils/providerSchedule";
 const CarBookingModal = dynamic(() =>
   import(
     "components/home/module-wise-components/rental/components/global/CarBookingModal"
@@ -48,6 +50,7 @@ const ProPlanPaymentModal = dynamic(() =>
   import("components/pro-plan/ProPlanPaymentModal")
 );
 const RentalCartPage = () => {
+  useScrollToTop();
   const router = useRouter();
   const [openModal, setOpenModal] = useState(false);
   const [openTripChange, setOpenTripChange] = React.useState(false);
@@ -58,7 +61,7 @@ const RentalCartPage = () => {
   const { data: providerDetails } = useGetProviderDetails(
     rentalCart?.provider?.id
   );
-  const scheduleOrderEnabled = providerDetails?.schedule_order !== false;
+  const scheduleOrderEnabled = providerAllowsSchedule(providerDetails);
   const { configData } = useSelector((state) => state.configData);
   const currentTime = new Date().toLocaleTimeString();
   const proFeatureEnabled = configData?.pro_member_status === 1;

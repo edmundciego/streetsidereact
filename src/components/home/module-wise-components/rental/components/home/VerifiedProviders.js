@@ -1,4 +1,4 @@
-import { Typography, useTheme } from "@mui/material";
+import { Box, Stack, Typography, useTheme } from "@mui/material";
 import CustomSlider from "components/common/CustomSlider";
 import { useRouter } from "next/router";
 import { getLanguage } from "helper-functions/getLanguage";
@@ -12,14 +12,9 @@ import { useTranslation } from "react-i18next";
 import RentalProviderCard from "../global/RentalProviderCard";
 import { normalizeRentalProvider } from "../global/rentalProviderModel";
 
-// react-slick breakpoint:X meant "apply for width <= X" (descending); these
-// Swiper breakpoints mean "apply for width >= X" (ascending) - shifted by +1.
-const VERIFIED_PROVIDERS_BREAKPOINTS = {
-  577: { slidesPerView: 2 },
-  769: { slidesPerView: 2.5 },
-  993: { slidesPerView: 3.2 },
-  1201: { slidesPerView: 3.5 },
-};
+// Figma: 370px provider cards, 20px apart; slides size to content.
+const PROVIDER_CARD_WIDTH = { xs: "300px", md: "370px" };
+const PROVIDER_SPACE_BETWEEN = { 0: { spaceBetween: 12 }, 900: { spaceBetween: 20 } };
 
 const VerifiedProviders = ({ data, isLoading }) => {
   const { t } = useTranslation();
@@ -31,7 +26,13 @@ const VerifiedProviders = ({ data, isLoading }) => {
   // or just a top-level array. Normalize each entry through
   // `normalizeRentalProvider` so the card props stay stable.
   const apiProvidersRaw =
-    data?.providers ?? data?.stores ?? data?.data ?? data ?? null;
+    data?.content?.data ??
+    data?.content?.stores ??
+    data?.providers ??
+    data?.stores ??
+    data?.data ??
+    data ??
+    null;
   const providers = Array.isArray(apiProvidersRaw)
     ? apiProvidersRaw.map(normalizeRentalProvider)
     : [];
@@ -53,59 +54,51 @@ const VerifiedProviders = ({ data, isLoading }) => {
 
   return (
     <HomeComponentsWrapper sx={{ cursor: "default" }}>
-      <CustomStackFullWidth
-        alignItems="center"
-        justifyContent="center"
-        mb={2}
-        spacing={1}
-      >
-        <CustomStackFullWidth
-          alignItems="flex-start"
-          justifyContent="flex-start"
-          direction="column"
-          spacing={0.5}
-        >
-          <Typography
-            component="h2"
-            sx={{
-              fontSize: { xs: "20px", md: "24px" },
-              fontWeight: 700,
-              color: theme.palette.text.primary,
-              fontFamily: "'DM Sans', sans-serif",
-              lineHeight: 1.2,
-              letterSpacing: "-0.5px",
-            }}
-          >
-            {t("Verified Providers")}
-          </Typography>
-          <Typography
-            sx={{
-              fontSize: { xs: "13px", md: "14px" },
-              fontWeight: 400,
-              color: theme.palette.neutral[500],
-              fontFamily: "'DM Sans', sans-serif",
-              lineHeight: 1.4,
-            }}
-          >
-            {t("Trust & secure buying experience.")}
-          </Typography>
-        </CustomStackFullWidth>
-
+      <CustomStackFullWidth alignItems="center" justifyContent="center" spacing={1}>
         <RTL direction={lanDirection}>
           <CustomBoxFullWidth>
             <CustomSlider
               items={providers}
               getKey={(provider) => provider.id}
               renderItem={(provider) => (
-                <RentalProviderCard
-                  data={provider}
-                  onClick={() => handleProviderClick(provider)}
-                />
+                <Box sx={{ width: PROVIDER_CARD_WIDTH }}>
+                  <RentalProviderCard
+                    data={provider}
+                    onClick={() => handleProviderClick(provider)}
+                  />
+                </Box>
               )}
-              arrowVariant="none"
+              arrowVariant="section"
+              title={
+                <Stack gap="4px">
+                  <Typography
+                    component="h2"
+                    sx={{
+                      fontSize: { xs: "18px", md: "24px" },
+                      fontWeight: 700,
+                      color: theme.palette.neutral[1050],
+                      lineHeight: 1.1,
+                      letterSpacing: "-1.2px",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {t("Verified Providers")}
+                  </Typography>
+                  <Typography
+                    sx={{
+                      fontSize: "14px",
+                      fontWeight: 400,
+                      color: theme.palette.neutral[500],
+                      lineHeight: 1.3,
+                    }}
+                  >
+                    {t("Trust & secure buying experience.")}
+                  </Typography>
+                </Stack>
+              }
               speed={600}
-              slidesPerView={1.2}
-              breakpoints={VERIFIED_PROVIDERS_BREAKPOINTS}
+              slidesPerView="auto"
+              breakpoints={PROVIDER_SPACE_BETWEEN}
             />
           </CustomBoxFullWidth>
         </RTL>

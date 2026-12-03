@@ -1,5 +1,5 @@
 import React from "react";
-import { Skeleton, styled, useMediaQuery, useTheme } from "@mui/material";
+import { Skeleton, styled } from "@mui/material";
 import { Box } from "@mui/system";
 import CustomSlider from "components/common/CustomSlider";
 import Link from "next/link";
@@ -16,7 +16,8 @@ export const BannersWrapper = styled(Box)(({ theme }) => ({
   cursor: "pointer",
   borderRadius: "16px",
   width: "100%",
-  height: "150px",
+  // Figma: 424x212 banner tiles (2:1), three across on desktop.
+  aspectRatio: "2 / 1",
   position: "relative",
   overflow: "hidden",
   img: {
@@ -30,29 +31,24 @@ export const BannersWrapper = styled(Box)(({ theme }) => ({
     },
   },
 
-  [theme.breakpoints.down("sm")]: {
-    height: "160px",
-  },
 }));
 
 const RentalBanner = () => {
-  const theme = useTheme();
-  const isSmallScreen = useMediaQuery(theme.breakpoints.down("sm"));
   const { data: bannerLists, isLoading } = useGetVehicleBannerList();
 
   const banners = bannerLists?.banners ?? [];
 
-  // Count-based slidesToShow — same approach as Banners.
+  // Count-based slidesToShow — up to three full tiles across (Figma).
   const getBannerCount = () => {
     if (banners.length === 1) return 1;
     if (banners.length === 2) return 2;
-    return 3.1;
+    return 3;
   };
 
   // react-slick breakpoint:600 meant "apply for width <= 600" (descending);
   // this Swiper breakpoint means "apply for width >= 601" (ascending).
   const bannerBreakpoints = {
-    601: { slidesPerView: getBannerCount() },
+    601: { slidesPerView: getBannerCount(), spaceBetween: 20 },
   };
 
   // ── Business logic preserved (unchanged from the original RentalBanner) ──
@@ -67,8 +63,8 @@ const RentalBanner = () => {
         <NextImage
           src={item?.image_full_url}
           alt={item?.title}
-          height={isSmallScreen ? "160" : "150"}
-          width={300}
+          height={212}
+          width={424}
           objectFit="cover"
           borderRadius="16px"
         />
@@ -103,8 +99,8 @@ const RentalBanner = () => {
           gap: "6px",
         },
         "& .swiper-pagination-bullet": {
-          width: 8,
-          height: 8,
+          width: 7,
+          height: 7,
           margin: "0 !important",
           borderRadius: "50%",
           backgroundColor: (theme) =>
@@ -112,9 +108,10 @@ const RentalBanner = () => {
           opacity: 1,
         },
         "& .swiper-pagination-bullet-active": {
+          width: 10,
+          height: 10,
           backgroundColor: "primary.main",
           opacity: 1,
-          transform: "scale(1.1)",
         },
         marginInlineStart: { xs: 0, sm: "-8px" },
       }}

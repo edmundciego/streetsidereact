@@ -16,6 +16,7 @@ import CustomSlider from "components/common/CustomSlider";
 import H2 from "components/typographies/H2";
 import FavoriteBorderOutlinedIcon from "@mui/icons-material/FavoriteBorderOutlined";
 import RentalCardWrapper from "./RentalCardWrapper";
+import { distanceUnitText } from "../utils/distanceUnit";
 import GroupIcon from "@mui/icons-material/Group";
 import DirectionsCarFilledIcon from "@mui/icons-material/DirectionsCarFilled";
 import AirIcon from "@mui/icons-material/Air";
@@ -80,6 +81,7 @@ const RentalCarQuickView = ({
   const [showFullDescription, setShowFullDescription] = useState(false);
   const { wishLists } = useSelector((state) => state?.wishList);
   const rentalSearch = useSelector((state) => state?.rentalSearch?.rentalSearch);
+  const { configData } = useSelector((state) => state.configData);
 
   const formattedText = carDetails?.description
     ?.replace(/\r\n\r\n/g, "<br /><br />")
@@ -507,7 +509,7 @@ const RentalCarQuickView = ({
                       color: (theme) => theme.palette.neutral[400],
                     }}
                   >
-                    /km
+                    {t(distanceUnitText(configData).rate)}
                   </Typography>
                 </Box>
 
@@ -576,14 +578,11 @@ const RentalCarQuickView = ({
       <VehicleDetailsRentThisCar
         isFixed={false}
         marginTop={"20px"}
-        borderRadius={"10px"}
-        height="100%"
         vehicleDetails={carDetails}
         typeWisePrice={typeWisePrice}
         userData={userData}
         selectedPricing={tripType}
         from={from}
-        shadow={false}
         handleClose={handleClose}
         setIsSameOpen={setIsSameOpen}
         setOpenTripChange={setOpenTripChange}
