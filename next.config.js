@@ -38,6 +38,21 @@ const nextConfig = {
       },
     ],
   },
+  async headers() {
+    return [
+      {
+        // These Flaticon filenames include the source asset fingerprint.
+        // Keep repeat visits from revalidating unchanged icon font files.
+        source: "/fonts/flaticon/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
+    ];
+  },
   eslint: {
     ignoreDuringBuilds: true,
   },

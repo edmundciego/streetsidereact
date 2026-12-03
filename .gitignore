@@ -21,6 +21,7 @@
 *.pem
 *.zip
 *.md
+!/PERFORMANCE.md
 
 # debug
 npm-debug.log*

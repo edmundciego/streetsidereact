@@ -1,33 +1,40 @@
 import { alpha, NoSsr, useMediaQuery, useTheme } from "@mui/material";
-import AvailableZoneSection from "components/landing-page/AvailableZoneSection";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/router";
 import React, { useEffect, useState } from "react";
 import { useGeolocated } from "react-geolocated";
 import CookiesConsent from "../CookiesConsent";
 import PushNotificationLayout from "../PushNotificationLayout";
-import ComponentTwo from "./ComponentTwo";
-import DiscountBanner from "./DiscountBanner";
 import HeroSection from "./hero-section/HeroSection";
-import Registration from "./Registration";
 import CustomContainer from "components/container";
-import Banners from "components/landing-page/Banners";
 import Box from "@mui/material/Box";
-import StatsSection from "./stats-section";
-import ClientSection from "./our-client/ClientSection";
-import DeliveryManAppDownload from "./delivery-download-section";
-import RiderAppDownload from "./rider-download-section";
-import { GallerySection } from "./gallery-section";
-import ImageTitleSection from "./ImageTitleSection";
-import FaqTabSection from "./FaqTabSection";
 
 const MapModal = dynamic(() => import("../Map/MapModal"));
+// These sections are controlled by the landing-page response. Keep their
+// code out of the initial route bundle when the tenant has disabled them.
+const AvailableZoneSection = dynamic(() =>
+  import("components/landing-page/AvailableZoneSection"),
+);
+const ComponentTwo = dynamic(() => import("./ComponentTwo"));
+const DiscountBanner = dynamic(() => import("./DiscountBanner"));
+const Registration = dynamic(() => import("./Registration"));
+const Banners = dynamic(() => import("components/landing-page/Banners"));
+const StatsSection = dynamic(() => import("./stats-section"));
+const ClientSection = dynamic(() => import("./our-client/ClientSection"));
+const DeliveryManAppDownload = dynamic(() =>
+  import("./delivery-download-section"),
+);
+const RiderAppDownload = dynamic(() => import("./rider-download-section"));
+const GallerySection = dynamic(() =>
+  import("./gallery-section").then((module) => module.GallerySection),
+);
+const ImageTitleSection = dynamic(() => import("./ImageTitleSection"));
+const FaqTabSection = dynamic(() => import("./FaqTabSection"));
+const Testimonials = dynamic(() => import("./Testimonials"), {
+  ssr: false,
+});
 
 const LandingPage = ({ configData, landingPageData }) => {
-  const Testimonials = dynamic(() => import("./Testimonials"), {
-    ssr: false,
-  });
-
   // console.log({data})
   const [location, setLocation] = useState(undefined);
   const [open, setOpen] = useState(false);
@@ -147,9 +154,11 @@ const LandingPage = ({ configData, landingPageData }) => {
             <ImageTitleSection highlight_section={landingPageData?.highlight_section} />
           </CustomContainer>
         ) : null}
-        <CustomContainer>
-          <FaqTabSection faq_section={landingPageData?.faq_section} />
-        </CustomContainer>
+        {landingPageData?.faq_section?.faq_section_status === 1 ? (
+          <CustomContainer>
+            <FaqTabSection faq_section={landingPageData?.faq_section} />
+          </CustomContainer>
+        ) : null}
 
         <Box sx={{
           mb: {

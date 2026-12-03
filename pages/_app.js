@@ -2,6 +2,7 @@ import "../src/styles/globals.css";
 import "../src/styles/fonts.css";
 import "../src/styles/nprogress.css";
 import "../src/styles/flaticon-subset.css";
+import "../src/styles/uicons-subset-overrides.css";
 import { CacheProvider } from "@emotion/react";
 import { Provider as ReduxProvider } from "react-redux";
 import createEmotionCache from "../src/utils/create-emotion-cache";

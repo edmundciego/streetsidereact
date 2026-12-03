@@ -24,6 +24,14 @@ type PagePerformance = {
     element: string;
   } | null;
   cumulativeLayoutShift: number;
+  longTaskCount: number;
+  longTaskDurationMs: number;
+  longTasks: Array<{
+    startTimeMs: number;
+    durationMs: number;
+    attribution: string[];
+  }>;
+  phoneInputStylesRequested: boolean;
   resourceCount: number;
   transferBytes: number;
   scriptCount: number;
@@ -101,9 +109,15 @@ test("homepage reports load metrics without global auth or hosted-font requests"
     const windowWithPerf = window as typeof window & {
       __streetsideLcp?: PerformanceEntry[];
       __streetsideCls?: number;
+      __streetsideLongTasks?: Array<{
+        startTime: number;
+        duration: number;
+        attribution: string[];
+      }>;
     };
     windowWithPerf.__streetsideLcp = [];
     windowWithPerf.__streetsideCls = 0;
+    windowWithPerf.__streetsideLongTasks = [];
 
     if ("PerformanceObserver" in window) {
       try {
@@ -128,6 +142,30 @@ test("homepage reports load metrics without global auth or hosted-font requests"
       } catch {
         // Browsers without layout-shift entries still provide the other metrics.
       }
+
+      try {
+        new PerformanceObserver((list) => {
+          const entries = list.getEntries() as Array<
+            PerformanceEntry & {
+              attribution?: Array<{ name?: string; containerSrc?: string }>;
+            }
+          >;
+          windowWithPerf.__streetsideLongTasks?.push(
+            ...entries.map((entry) => ({
+              startTime: entry.startTime,
+              duration: entry.duration,
+              attribution:
+                entry.attribution?.flatMap((item) =>
+                  [item.name, item.containerSrc].filter(
+                    (value): value is string => Boolean(value)
+                  )
+                ) ?? [],
+            }))
+          );
+        }).observe({ type: "longtask", buffered: true });
+      } catch {
+        // Browsers without the Long Tasks API still provide the other metrics.
+      }
     }
   });
 
@@ -140,6 +178,10 @@ test("homepage reports load metrics without global auth or hosted-font requests"
     response!.status(),
     "the homepage should load successfully"
   ).toBeLessThan(400);
+  expect(
+    await page.locator('link[data-phone-input-styles="true"]').count(),
+    "phone-input CSS should stay off the landing page until needed"
+  ).toBe(0);
 
   // Let the browser paint the loaded document so the final LCP candidate is available.
   await page.evaluate(
@@ -162,6 +204,16 @@ test("homepage reports load metrics without global auth or hosted-font requests"
     const cumulativeLayoutShift = (
       window as typeof window & { __streetsideCls?: number }
     ).__streetsideCls;
+    const longTasks =
+      (
+        window as typeof window & {
+          __streetsideLongTasks?: Array<{
+            startTime: number;
+            duration: number;
+            attribution: string[];
+          }>;
+        }
+      ).__streetsideLongTasks ?? [];
     const lcp = lcpEntries?.[lcpEntries.length - 1] as
       | (PerformanceEntry & { size?: number; url?: string; element?: Element })
       | undefined;
@@ -195,6 +247,18 @@ test("homepage reports load metrics without global auth or hosted-font requests"
           }
         : null,
       cumulativeLayoutShift: Number((cumulativeLayoutShift ?? 0).toFixed(4)),
+      longTaskCount: longTasks.length,
+      longTaskDurationMs: Math.round(
+        longTasks.reduce((sum, entry) => sum + entry.duration, 0)
+      ),
+      longTasks: longTasks.map((entry) => ({
+        startTimeMs: Math.round(entry.startTime),
+        durationMs: Math.round(entry.duration),
+        attribution: entry.attribution,
+      })),
+      phoneInputStylesRequested: resources.some((resource) =>
+        resource.name.includes("/phone-input/style.css")
+      ),
       resourceCount: resources.length,
       transferBytes: resources.reduce(
         (sum, resource) => sum + resource.transferSize,
@@ -226,16 +290,26 @@ test("homepage reports load metrics without global auth or hosted-font requests"
   });
 
   if (process.env.PLAYWRIGHT_PERFORMANCE_BUDGETS === "1") {
-    expect(metrics.navigation?.responseStartMs ?? Infinity, "TTFB budget: 1.5 s")
-      .toBeLessThanOrEqual(1_500);
-    expect(metrics.lcp?.startTimeMs ?? Infinity, "LCP budget: 2.5 s")
-      .toBeLessThanOrEqual(2_500);
-    expect(metrics.cumulativeLayoutShift, "CLS budget: 0.1")
-      .toBeLessThanOrEqual(0.1);
-    expect(metrics.transferBytes, "homepage transfer budget: 1.8 MB")
-      .toBeLessThanOrEqual(1_800_000);
-    expect(metrics.scriptTransferBytes, "homepage JavaScript budget: 900 KB")
-      .toBeLessThanOrEqual(900_000);
+    expect(
+      metrics.navigation?.responseStartMs ?? Infinity,
+      "TTFB budget: 1.5 s"
+    ).toBeLessThanOrEqual(1_500);
+    expect(
+      metrics.lcp?.startTimeMs ?? Infinity,
+      "LCP budget: 2.5 s"
+    ).toBeLessThanOrEqual(2_500);
+    expect(
+      metrics.cumulativeLayoutShift,
+      "CLS budget: 0.1"
+    ).toBeLessThanOrEqual(0.1);
+    expect(
+      metrics.transferBytes,
+      "homepage transfer budget: 1.8 MB"
+    ).toBeLessThanOrEqual(1_800_000);
+    expect(
+      metrics.scriptTransferBytes,
+      "homepage JavaScript budget: 900 KB"
+    ).toBeLessThanOrEqual(900_000);
   }
 
   const globallyUnnecessaryRequests = observedUrls.filter((url) => {
@@ -248,4 +322,25 @@ test("homepage reports load metrics without global auth or hosted-font requests"
     globallyUnnecessaryRequests,
     "social login SDKs and Google-hosted font CSS should only load when needed"
   ).toEqual([]);
+});
+
+test("phone-input CSS loads on demand for a phone form", async ({
+  page,
+  baseURL,
+}) => {
+  const phoneStyleResponses: number[] = [];
+  page.on("response", (response) => {
+    if (response.url().includes("/phone-input/style.css")) {
+      phoneStyleResponses.push(response.status());
+    }
+  });
+
+  const response = await page.goto("/track-order", { waitUntil: "load" });
+  expect(response?.status() ?? 500).toBeLessThan(400);
+  await expect(page.locator(".react-tel-input").first()).toBeVisible();
+  await expect
+    .poll(() => phoneStyleResponses, {
+      message: `phone-input CSS should load from ${baseURL}/phone-input/style.css`,
+    })
+    .toContain(200);
 });

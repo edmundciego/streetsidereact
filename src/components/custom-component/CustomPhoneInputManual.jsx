@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 
 import { styled } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
@@ -7,8 +7,8 @@ import { CustomTypography } from "../landing-page/hero-section/HeroSection.style
 import { CustomStackFullWidth } from "styled-components/CustomStyles.style";
 import { NoSsr, useTheme } from "@mui/material";
 import PhoneInput from "react-phone-input-2";
-import "react-phone-input-2/lib/style.css";
 import { useSelector } from "react-redux";
+import { loadPhoneInputStyles } from "utils/phoneInputStyles";
 
 const CustomPhoneNumberInputStyled = styled(PhoneInput)(
   ({ theme, languageDirection, borderRadius }) => ({
@@ -120,6 +120,10 @@ const CustomPhoneInputManual = ({
   borderRadius,
   id,
 }) => {
+  useEffect(() => {
+    loadPhoneInputStyles();
+  }, []);
+
   const theme = useTheme();
   const { configData } = useSelector((state) => state.configData);
   const { t } = useTranslation();

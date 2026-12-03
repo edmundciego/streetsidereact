@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 
 import { styled, useTheme } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
@@ -7,8 +7,8 @@ import { CustomTypography } from "../landing-page/hero-section/HeroSection.style
 import { CustomStackFullWidth } from "styled-components/CustomStyles.style";
 import { Box, NoSsr } from "@mui/material";
 import PhoneInput from "react-phone-input-2";
-import "react-phone-input-2/lib/style.css";
 import { useSelector } from "react-redux";
+import { loadPhoneInputStyles } from "utils/phoneInputStyles";
 
 const CustomPhoneNumberInputStyled = styled(PhoneInput)(
   ({ theme, languageDirection, borderRadius, background }) => ({
@@ -119,12 +119,12 @@ const CustomPhoneNumberInputStyled = styled(PhoneInput)(
         unicodeBidi: "plaintext",
       }),
       "&:-webkit-autofill, &:-webkit-autofill:hover, &:-webkit-autofill:focus":
-      {
-        filter: "none",
-        WebkitTextFillColor: theme.palette.neutral[1000],
-        WebkitBoxShadow:
-          "0 0 0px 40rem " + theme.palette.neutral[200] + " inset",
-      },
+        {
+          filter: "none",
+          WebkitTextFillColor: theme.palette.neutral[1000],
+          WebkitBoxShadow:
+            "0 0 0px 40rem " + theme.palette.neutral[200] + " inset",
+        },
     },
     "&.react-tel-input .iti__flag-container": {
       left: languageDirection === "rtl" ? "unset" : 0,
@@ -151,8 +151,12 @@ const CustomPhoneInput = ({
   borderRadius,
   background,
   removeLabel,
-  required
+  required,
 }) => {
+  useEffect(() => {
+    loadPhoneInputStyles();
+  }, []);
+
   const theme = useTheme();
   const changeHandler = (e) => {
     onHandleChange(e);

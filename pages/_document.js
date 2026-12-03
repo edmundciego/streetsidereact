@@ -65,19 +65,39 @@ class CustomDocument extends Document {
           )}
 
           {analyticsConfig.google_analytics && (
-            <>
-              <script async src={`https://www.googletagmanager.com/gtag/js?id=${analyticsConfig.google_analytics}`} />
-              <script
-                dangerouslySetInnerHTML={{
-                  __html: `
-                    window.dataLayer = window.dataLayer || [];
-                    function gtag(){dataLayer.push(arguments);}
-                    gtag('js', new Date());
-                    gtag('config','${analyticsConfig.google_analytics}');
-                  `,
-                }}
-              />
-            </>
+            <script
+              dangerouslySetInnerHTML={{
+                __html: `
+                  window.dataLayer = window.dataLayer || [];
+                  function gtag(){dataLayer.push(arguments);}
+                  gtag('js', new Date());
+                  gtag('config','${analyticsConfig.google_analytics}');
+
+                  (function () {
+                    function loadGoogleAnalytics() {
+                      var script = document.createElement('script');
+                      script.async = true;
+                      script.src = 'https://www.googletagmanager.com/gtag/js?id=${analyticsConfig.google_analytics}';
+                      document.head.appendChild(script);
+                    }
+
+                    function scheduleGoogleAnalytics() {
+                      if ('requestIdleCallback' in window) {
+                        window.requestIdleCallback(loadGoogleAnalytics, { timeout: 2000 });
+                      } else {
+                        window.setTimeout(loadGoogleAnalytics, 0);
+                      }
+                    }
+
+                    if (document.readyState === 'complete') {
+                      scheduleGoogleAnalytics();
+                    } else {
+                      window.addEventListener('load', scheduleGoogleAnalytics, { once: true });
+                    }
+                  })();
+                `,
+              }}
+            />
           )}
 
           {analyticsConfig.facebook_pixel && (

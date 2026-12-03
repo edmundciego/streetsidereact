@@ -3,8 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/sync-phone-input-css.cjs",
     "dev": "next dev",
+    "prebuild": "node scripts/sync-phone-input-css.cjs",
     "build": "next build",
+    "prestart": "node scripts/sync-phone-input-css.cjs",
     "start": "next start",
     "lint": "next lint",
     "trim-flaticon": "node scripts/trim-flaticon-css.js",

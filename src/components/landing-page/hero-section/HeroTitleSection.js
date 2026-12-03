@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { CustomStackFullWidth } from "styled-components/CustomStyles.style";
 
 import {
@@ -15,7 +16,10 @@ import DollarSignHighlighter from "../../DollarSignHighlighter";
 import DownArrow from "../assets/DownArrow";
 import DownArrowRTL from "../assets/DownArrowRTL";
 import HeroLocationForm from "./HeroLocationForm";
-import ModuleSelectionRaw from "./module-selection/ModuleSelectionRaw";
+
+const ModuleSelectionRaw = dynamic(() =>
+  import("./module-selection/ModuleSelectionRaw"),
+);
 
 const HeroTitleSection = ({ landingPageData }) => {
   const theme = useTheme();

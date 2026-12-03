@@ -111,7 +111,13 @@ const PushNotificationLayout = ({
     let cancelled = false;
     let unsubscribe;
     const load = async () => {
-      if (!("Notification" in window) || Notification.permission === "denied")
+      // FCM tokens are stored only for signed-in customers. Do not load Firebase
+      // Messaging or trigger its permission flow for anonymous storefront visits.
+      if (
+        !userToken ||
+        !("Notification" in window) ||
+        Notification.permission === "denied"
+      )
         return;
       try {
         const { fetchToken, subscribeToMessages } = await import(
@@ -153,7 +159,7 @@ const PushNotificationLayout = ({
         unsubscribe?.();
       };
     }
-  }, []);
+  }, [userToken]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
