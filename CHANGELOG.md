@@ -4,6 +4,16 @@ This log records meaningful work across the React storefront and the Base applic
 
 **Status labels:** Local means present in the workspace; production confirmed means the user reported success on the live site; unverified means it has not been confirmed here. A successful checkout report does not by itself establish final settlement.
 
+## 2026-12-16
+
+### Shared React image initialization
+
+**Local:** `CustomImageContainer` now initializes from its current image URL or existing placeholder. This removes the blank-wrapper-to-image state update on mount and lets the browser discover image URLs on the first render. The existing effect still syncs later `src` changes, and the error fallback remains unchanged. AI shopping product, store, and bundle cards use this shared component.
+
+**Local checks:** TypeScript check and targeted lint passed (the changed component still reports the existing raw `<img>` warning). The production build passed. A warm local Chromium run of the homepage performance spec passed both checks: TTFB 283 ms, LCP 464 ms, CLS 0.0068, 872,549 bytes transferred, 766,243 JavaScript bytes, and 532 ms across three long tasks. This homepage sample does not render shopping result cards, so it validates the production build and baseline page only; no controlled before/after timing for chatbot images is available.
+
+**Unverified:** The full repository lint still fails on existing hook-rule errors in unrelated files. A cold production test run exceeded the local TTFB budget (3.5 s) and did not record LCP; rerunning against the warm server passed. No production deployment or live chatbot-card test was performed.
+
 ## 2026-12-15
 
 ### AI shopping assistant presentation

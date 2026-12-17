@@ -26,7 +26,9 @@ const CustomImageContainer = ({
   borderBottomRightRadius,
   ...rest
 }) => {
-  const [imageFile, setState] = useState(null);
+  // Seed the URL on first render so the browser can load it without
+  // an effect-driven placeholder render.
+  const [imageFile, setState] = useState(src ? src : placeholder?.src);
   useEffect(() => {
     setState(src ? src : placeholder?.src);
   }, [src]);
