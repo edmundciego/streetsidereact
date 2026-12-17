@@ -12,7 +12,7 @@ export function getOffersTarget(
   selectedModule,
   currentModuleType
 ) {
-  const module =
+  const moduleIdentifier =
     (typeof queryModule === "string" && queryModule) ||
     selectedModule?.slug ||
     selectedModule?.id ||
@@ -25,5 +25,5 @@ export function getOffersTarget(
     ? queryModule
     : currentModuleType;
   const section = moduleType === "service" ? "available-now" : "offers";
-  return `/home/${section}?module=${encodeURIComponent(String(module))}`;
+  return `/home/${section}?module=${encodeURIComponent(String(moduleIdentifier))}`;
 }

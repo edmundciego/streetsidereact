@@ -83,10 +83,12 @@ const BottomNav = () => {
       );
     }
     if (item.openWishlist) {
-      const module = router.query.module;
+      const moduleIdentifier = router.query.module;
       return (
         "/home/wishlist" +
-        (module ? `?module=${encodeURIComponent(String(module))}` : "")
+        (moduleIdentifier
+          ? `?module=${encodeURIComponent(String(moduleIdentifier))}`
+          : "")
       );
     }
     return item.path;

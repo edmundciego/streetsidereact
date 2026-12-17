@@ -10,9 +10,9 @@ This log records meaningful work across the React storefront and the Base applic
 
 **Local:** `CustomImageContainer` now initializes from its current image URL or existing placeholder. This removes the blank-wrapper-to-image state update on mount and lets the browser discover image URLs on the first render. The existing effect still syncs later `src` changes, and the error fallback remains unchanged. AI shopping product, store, and bundle cards use this shared component.
 
-**Local checks:** TypeScript check and targeted lint passed (the changed component still reports the existing raw `<img>` warning). The production build passed. A warm local Chromium run of the homepage performance spec passed both checks: TTFB 283 ms, LCP 464 ms, CLS 0.0068, 872,549 bytes transferred, 766,243 JavaScript bytes, and 532 ms across three long tasks. This homepage sample does not render shopping result cards, so it validates the production build and baseline page only; no controlled before/after timing for chatbot images is available.
+**Local checks:** TypeScript passed. Full `npm run lint` now exits successfully after correcting 33 pre-existing errors in seven files; existing lint warnings remain. `npm run test:e2e:production` completed the production build and passed all four desktop/mobile homepage and phone-input CSS checks. The fresh-server desktop run recorded 775 ms TTFB, 940 ms LCP, 0.0068 CLS, 872,566 transferred bytes, and 766,260 JavaScript bytes. Mobile recorded 652 ms TTFB, 1,312 ms LCP, 0 CLS, 887,436 transferred bytes, and 766,260 JavaScript bytes. These homepage samples do not render shopping result cards, so no controlled before/after timing for chatbot images is available.
 
-**Unverified:** The full repository lint still fails on existing hook-rule errors in unrelated files. A cold production test run exceeded the local TTFB budget (3.5 s) and did not record LCP; rerunning against the warm server passed. No production deployment or live chatbot-card test was performed.
+**Unverified:** An earlier cold run exceeded the local TTFB budget at 3.5 s and recorded no LCP; the failure did not reproduce in the fresh production build and desktop/mobile rerun. The local test calls live backend endpoints during SSR, so backend latency can still affect cold timings. No production deployment or live chatbot-card test was performed.
 
 ## 2026-12-15
 

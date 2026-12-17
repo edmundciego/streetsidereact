@@ -1437,6 +1437,26 @@ export const RentalInfoSection = ({
 
 const NewProductCard = ({
   item,
+  variant = "vertical",
+  ...props
+}) => {
+  // BOGO rows have no card-level controls, so keep them outside the component
+  // that owns cart and wishlist hooks. Switching variants also remains hook-safe.
+  if (variant === "bogo") {
+    return <NewProductCardBogo item={item} />;
+  }
+
+  return (
+    <NewProductCardInteractive
+      item={item}
+      variant={variant}
+      {...props}
+    />
+  );
+};
+
+const NewProductCardInteractive = ({
+  item,
   variant = "vertical", // "vertical" | "horizontal" | "bogo"
   onCardClick,
   max_width,
@@ -1446,15 +1466,6 @@ const NewProductCard = ({
   isRental = false,
   horizontalStyle,
 }) => {
-  // "bogo" is a read-only row card (no cart controls of its own — the BOGO
-  // item-details modal owns one shared stepper/button for the whole
-  // bundle), so it skips every cart/wishlist/module hook below entirely.
-  // Safe because a given mounted instance's `variant` never changes across
-  // its own re-renders — this branch is always taken, or never.
-  if (variant === "bogo") {
-    return <NewProductCardBogo item={item} />;
-  }
-
   const theme = useTheme();
   const { t } = useTranslation();
   const router = useRouter();

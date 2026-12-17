@@ -26,8 +26,9 @@ const RentalSearchMobileHeader = () => {
   const details = [dateText, tripText].filter(Boolean);
 
   const handleBack = () => {
-    const module = typeof router.query.module === "string" ? router.query.module : undefined;
-    router.push(module ? `/home?module=${module}` : "/home");
+    const moduleIdentifier =
+      typeof router.query.module === "string" ? router.query.module : undefined;
+    router.push(moduleIdentifier ? `/home?module=${moduleIdentifier}` : "/home");
   };
 
   const roundButtonSx = {
