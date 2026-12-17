@@ -9,7 +9,7 @@ import { NoSsr } from "@mui/material";
 import SEO from "../../src/components/seo";
 import { getImageUrl } from "utils/CustomFunctions";
 
-const index = ({ configData, landingPageData }) => {
+const Index = ({ configData, landingPageData }) => {
   const dispatch = useDispatch();
   useEffect(() => {
     if (configData) {
@@ -38,5 +38,5 @@ const index = ({ configData, landingPageData }) => {
   );
 };
 
-export default index;
+export default Index;
 export { getServerSideProps };

@@ -22,6 +22,7 @@ import ChatCategoryChips from "./ChatCategoryChips";
 import ChatDetailShimmer from "./ChatDetailShimmer";
 import ChatProductChips from "./ChatProductChips";
 import ChatStoreChips from "./ChatStoreChips";
+import ChatMarkdown from "./ChatMarkdown";
 import { formatClockTime, formatDayLabel, isSameDay } from "./sampleData";
 import {
   mapApiMessage,
@@ -421,12 +422,16 @@ const ChatDetailView = ({
                             : `1px solid ${theme.palette.divider}`,
                         }}
                       >
-                        <Typography
-                          fontSize={13.5}
-                          sx={{ whiteSpace: "pre-wrap", lineHeight: 1.45 }}
-                        >
-                          {m.text}
-                        </Typography>
+                        {isUser ? (
+                          <Typography
+                            fontSize={13.5}
+                            sx={{ whiteSpace: "pre-wrap", lineHeight: 1.45 }}
+                          >
+                            {m.text}
+                          </Typography>
+                        ) : (
+                          <ChatMarkdown content={m.text} />
+                        )}
                       </Box>
                     )}
                     {products.length > 0 && (
@@ -441,6 +446,8 @@ const ChatDetailView = ({
                     {stores.length > 0 && (
                       <ChatStoreChips
                         stores={stores}
+                        distanceUnit={configData?.distance_unit}
+                        distanceUnitLabel={configData?.distance_unit_label}
                         onSelect={onStoreSelect}
                       />
                     )}

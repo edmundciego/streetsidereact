@@ -1,5 +1,7 @@
 import React from "react";
+import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
+import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import {
   Box,
   IconButton,
@@ -77,6 +79,12 @@ const ChatProductChips = ({
               role={onSelect ? "button" : undefined}
               tabIndex={onSelect ? 0 : -1}
               onClick={() => onSelect?.(p)}
+              onKeyDown={(e) => {
+                if (onSelect && (e.key === "Enter" || e.key === " ")) {
+                  e.preventDefault();
+                  onSelect(p);
+                }
+              }}
               direction="row"
               alignItems="center"
               spacing={1}
@@ -173,6 +181,45 @@ const ChatProductChips = ({
                     {p.store_name}
                   </Typography>
                 )}
+                {p.delivery_time && (
+                  <Stack
+                    direction="row"
+                    alignItems="center"
+                    spacing={0.25}
+                    sx={{ mt: 0.125 }}
+                  >
+                    <AccessTimeIcon
+                      sx={{ fontSize: 12, color: theme.palette.text.secondary }}
+                    />
+                    <Typography fontSize={10.5} color="text.secondary" noWrap>
+                      {p.delivery_time}
+                    </Typography>
+                  </Stack>
+                )}
+                {Number(p.avg_rating) > 0 ? (
+                  <Stack
+                    direction="row"
+                    alignItems="center"
+                    spacing={0.25}
+                    sx={{ mt: 0.125 }}
+                  >
+                    <StarRoundedIcon
+                      sx={{ fontSize: 12, color: theme.palette.warning.main }}
+                    />
+                    <Typography fontSize={10.5} color="text.secondary">
+                      {Number(p.avg_rating).toFixed(1)}
+                      {Number(p.rating_count) > 0 ? ` (${p.rating_count})` : ""}
+                    </Typography>
+                  </Stack>
+                ) : Number(p.rating_count) === 0 ? (
+                  <Typography
+                    fontSize={10.5}
+                    color="text.secondary"
+                    sx={{ mt: 0.125 }}
+                  >
+                    {t("No ratings yet")}
+                  </Typography>
+                ) : null}
               </Stack>
               {/* {onAddToCart && (
                 <Tooltip title={t("Add to cart") as string}>

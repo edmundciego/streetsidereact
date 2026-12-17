@@ -256,4 +256,6 @@ const PrescriptionOrderSection = memo(({ onUploadClick, onReviewClick }) => {
   );
 });
 
+PrescriptionOrderSection.displayName = "PrescriptionOrderSection";
+
 export default PrescriptionOrderSection;

@@ -1,10 +1,12 @@
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
+import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
 import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import { Box, Stack, Typography, alpha } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import CustomImageContainerImpl from "components/CustomImageContainer";
+import { getAmountWithSign } from "helper-functions/CardHelpers";
 import type { ChatStore } from "./types";
 
 // CustomImageContainer is a JS component whose props are all optional, but
@@ -22,8 +24,49 @@ const CustomImageContainer = CustomImageContainerImpl as (props: {
 interface ChatStoreChipsProps {
   stores: ChatStore[];
   storeImageUrl?: string;
+  distanceUnit?: string;
+  distanceUnitLabel?: string;
   onSelect?: (store: ChatStore) => void;
 }
+
+const formatStoreDistance = (
+  store: ChatStore,
+  unit?: string,
+  unitLabel?: string
+): string | null => {
+  const selectedUnit = unit === "mi" ? "mi" : "km";
+  const label = unitLabel || selectedUnit;
+  const hasRawMeasurement =
+    store.distance_m !== null && store.distance_m !== undefined;
+  const distanceMeters =
+    hasRawMeasurement
+      ? Number(store.distance_m)
+      : store.distance_km !== null && store.distance_km !== undefined
+      ? Number(store.distance_km) * 1000
+      : null;
+  if (
+    distanceMeters === null ||
+    !Number.isFinite(distanceMeters) ||
+    distanceMeters < 0
+  ) {
+    return null;
+  }
+
+  // Older persisted chats may only contain the backend's rounded kilometre value.
+  if (!hasRawMeasurement && Number(store.distance_km) === 0) {
+    return `Less than 0.1 ${label}`;
+  }
+
+  const measuredValue =
+    selectedUnit === "mi" ? distanceMeters / 1609.344 : distanceMeters / 1000;
+  const roundedValue = Number(measuredValue.toFixed(1));
+
+  if (distanceMeters > 0 && roundedValue === 0) {
+    return `Less than 0.1 ${label}`;
+  }
+
+  return `${measuredValue.toFixed(1)} ${label}`;
+};
 
 const buildLogoSrc = (
   store: ChatStore,
@@ -39,6 +82,8 @@ const buildLogoSrc = (
 const ChatStoreChips = ({
   stores,
   storeImageUrl,
+  distanceUnit,
+  distanceUnitLabel,
   onSelect,
 }: ChatStoreChipsProps) => {
   const theme = useTheme();
@@ -65,6 +110,12 @@ const ChatStoreChips = ({
         {stores.map((s) => {
           const logoSrc = buildLogoSrc(s, storeImageUrl);
           const closed = s.is_open === false;
+          const hasAvailability = typeof s.is_open === "boolean";
+          const distance = formatStoreDistance(
+            s,
+            distanceUnit,
+            distanceUnitLabel
+          );
           return (
             <Stack
               key={s.id}
@@ -131,7 +182,7 @@ const ChatStoreChips = ({
                   >
                     {s.name}
                   </Typography>
-                  {closed && (
+                  {hasAvailability && (
                     <Box
                       sx={{
                         px: 0.75,
@@ -139,12 +190,19 @@ const ChatStoreChips = ({
                         borderRadius: 0.75,
                         fontSize: 9.5,
                         fontWeight: 700,
-                        color: theme.palette.error.main,
-                        backgroundColor: alpha(theme.palette.error.main, 0.1),
+                        color: closed
+                          ? theme.palette.error.main
+                          : theme.palette.success.main,
+                        backgroundColor: alpha(
+                          closed
+                            ? theme.palette.error.main
+                            : theme.palette.success.main,
+                          0.1
+                        ),
                         flexShrink: 0,
                       }}
                     >
-                      {t("Closed")}
+                      {closed ? t("Closed") : t("Open")}
                     </Box>
                   )}
                 </Stack>
@@ -152,6 +210,7 @@ const ChatStoreChips = ({
                   direction="row"
                   alignItems="center"
                   spacing={1}
+                  flexWrap="wrap"
                   sx={{ mt: 0.25 }}
                 >
                   {Number(s.avg_rating) > 0 && (
@@ -167,6 +226,12 @@ const ChatStoreChips = ({
                       </Typography>
                     </Stack>
                   )}
+                  {Number(s.avg_rating) <= 0 &&
+                    Number(s.rating_count) === 0 && (
+                      <Typography fontSize={10.5} color="text.secondary">
+                        {t("No ratings yet")}
+                      </Typography>
+                    )}
                   {s.delivery_time && (
                     <Stack direction="row" alignItems="center" spacing={0.25}>
                       <AccessTimeIcon
@@ -181,6 +246,31 @@ const ChatStoreChips = ({
                     </Stack>
                   )}
                 </Stack>
+                {distance && (
+                  <Stack
+                    direction="row"
+                    alignItems="center"
+                    spacing={0.25}
+                    sx={{ mt: 0.25 }}
+                  >
+                    <PlaceOutlinedIcon
+                      sx={{ fontSize: 12, color: theme.palette.text.secondary }}
+                    />
+                    <Typography fontSize={10.5} color="text.secondary" noWrap>
+                      {distance}
+                    </Typography>
+                  </Stack>
+                )}
+                {Number(s.minimum_order) > 0 && (
+                  <Typography
+                    fontSize={10.5}
+                    color="text.secondary"
+                    noWrap
+                    sx={{ mt: 0.25 }}
+                  >
+                    {t("Minimum order")}: {getAmountWithSign(s.minimum_order)}
+                  </Typography>
+                )}
                 {(s.free_delivery || s.featured) && (
                   <Stack direction="row" spacing={0.5} sx={{ mt: 0.375 }}>
                     {s.free_delivery && (

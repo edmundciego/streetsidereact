@@ -16,6 +16,7 @@ export interface ChatProduct {
   store_name: string;
   store_logo?: string;
   store_logo_full_url?: string;
+  delivery_time?: string;
   category_name?: string;
   stock?: number;
   variations?: Array<{ type: string; price: number; stock?: number }>;
@@ -32,6 +33,8 @@ export interface ChatStore {
   rating_count?: number;
   order_count?: number;
   delivery_time?: string;
+  distance_m?: number | null;
+  distance_km?: number | null;
   minimum_order?: number;
   free_delivery?: boolean;
   is_open?: boolean;

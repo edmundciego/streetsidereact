@@ -15,7 +15,7 @@ import useIsLoggedIn from "hooks/useIsLoggedIn";
 import { useRentalModuleId } from "../../../../src/components/home/module-wise-components/rental/components/utils/useRentalModuleId";
 import CustomContainer from "components/container";
 
-const index = () => {
+const Index = () => {
   const dispatch = useDispatch();
   const router = useRouter();
   const { id } = router.query;
@@ -57,4 +57,4 @@ const index = () => {
   );
 };
 
-export default index;
+export default Index;
